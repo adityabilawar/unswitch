@@ -32,29 +32,22 @@
         <span class="lock-icon" id="lockIcon"></span>
         <span class="lock-label" id="lockLabel">Lock Tab</span>
       </button>
-      <div class="gate-row hidden" id="sessionGate">
-        <input type="password" class="task-input" id="gatePassword" placeholder="Protection password" autocomplete="current-password" />
-        <input type="text" class="task-input" id="gatePhrase" placeholder="Challenge phrase" autocomplete="off" />
-        <p class="gate-note" id="gateNote"></p>
-      </div>
     </section>
 
-    <section class="pro-section" id="proSection">
+    <section class="donation-section" id="donationSection">
       <div class="divider"></div>
-      <div class="pro-card">
-        <div class="pro-card-top">
-          <h2 class="section-title">Pro</h2>
-          <span class="pro-badge" id="proBadge">Free</span>
-        </div>
-        <p class="pro-lead" id="proLead">Strict mode, schedules, stats, and your own blocked screen. Locking the current tab stays free.</p>
-        <div class="pro-plans" id="proPlans"></div>
-        <div class="pro-activate">
-          <input type="text" class="task-input" id="licenseKey" placeholder="Paste license key" autocomplete="off" spellcheck="false" />
-          <button class="btn-secondary" id="activateLicense" type="button">Activate</button>
-        </div>
-        <p class="pro-message" id="proMessage"></p>
-        <button class="btn-secondary" id="openPro" type="button">Pro settings and license</button>
+      <h2 class="section-title">Donate</h2>
+      <p class="donation-lead">Choose any amount to donate to the developer.</p>
+      <div class="donation-amounts" id="donationAmounts">
+        <button type="button" class="donation-amount" data-amount="1">$1</button>
+        <button type="button" class="donation-amount" data-amount="3">$3</button>
+        <button type="button" class="donation-amount" data-amount="5">$5</button>
+        <button type="button" class="donation-amount" data-amount="10">$10</button>
       </div>
+      <label class="donation-custom-label" for="donationAmount">Other amount</label>
+      <input type="number" class="task-input" id="donationAmount" min="0.01" step="0.01" placeholder="Any amount" />
+      <button class="btn-secondary" id="chooseDonation" type="button">Donate this amount</button>
+      <p class="donation-message" id="donationMessage"></p>
     </section>
   </div>
   <script src="popup.js"></script>

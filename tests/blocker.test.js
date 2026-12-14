@@ -34,7 +34,7 @@ function harness() {
   };
   const window = { addEventListener(name, fn) { listeners[name] = fn; } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../content/blocker.js"), "utf8"),
-    { chrome, document, window });
+    { chrome, document, window, setTimeout });
   return { chrome, requests, listeners, isBlocked: () => Boolean(blocker), classes };
 }
 

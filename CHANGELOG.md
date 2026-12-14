@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Close a new tab automatically while a tab is locked.
+- Going to another website shows a black screen with a lock icon, then returns to the focused tab.
+- Remove the paid Pro tier, license activation, and upgrade prompts. Locking stays available without a purchase.
+- Add a donation amount chooser. A donation link is still needed before an amount can be charged.
 - Lock only the current tab. Allowed-tab groups and Manage Locked Tabs are removed.
 - Remove Pomodoro, including the timer, breaks, and Lifeline.
 - Keep task text optional. Locking works with an empty task.

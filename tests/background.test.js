@@ -400,8 +400,84 @@ test("removed features are gone from the popup", () => {
   assert.equal(html.includes("Pomodoro"), false);
   assert.equal(html.includes("Breathing"), false);
   assert.equal(html.includes("Manage Locked Tabs"), false);
+  assert.equal(html.includes("Pro"), false);
+  assert.equal(html.includes("license"), false);
   assert.equal(js.includes("startPomodoro"), false);
   assert.equal(js.includes("lifeline"), false);
+  assert.equal(js.includes("startCheckout"), false);
   assert.match(html, /Task \(optional\)/);
   assert.match(html, /This tab is locked/);
+  assert.match(html, /Other amount/);
+  assert.match(html, /Any amount/);
+});
+
+test("a new tab closes while locked and stays closed after it is removed", async () => {
+  const h = createHarness();
+  await h.message("toggleLock", { intent: "lock", tabId: 1, taskText: "" });
+  h.tabs.set(4, {
+    id: 4,
+    windowId: 10,
+    title: "New Tab",
+    url: "chrome://newtab/",
+    active: true,
+  });
+  h.events.created.listener({ id: 4, windowId: 10, url: "chrome://newtab/" });
+  await h.flush();
+  assert.equal(h.tabRemovals.includes(4), true);
+  assert.equal(h.tabs.has(4), false);
+  assert.ok(h.tabUpdates.some(({ tabId, changes }) => tabId === 1 && changes.active));
+});
+
+test("a new tab stays open when no tab is locked", async () => {
+  const h = createHarness();
+  h.tabs.set(4, { id: 4, windowId: 10, title: "New Tab", url: "chrome://newtab/", active: true });
+  h.events.created.listener({ id: 4, windowId: 10 });
+  await h.flush();
+  assert.equal(h.tabRemovals.length, 0);
+  assert.equal(h.tabs.has(4), true);
+});
+
+test("going to another website restores the focused page", async () => {
+  const h = createHarness();
+  await h.message("toggleLock", { intent: "lock", tabId: 1, taskText: "" });
+  h.tabs.get(1).url = "https://elsewhere.example/";
+  h.events.updated.listener(1, { url: "https://elsewhere.example/", status: "loading" });
+  await h.flush();
+  assert.ok(h.tabUpdates.some(({ tabId, changes }) => tabId === 1 && changes.url === "https://focus.example/"));
+  assert.equal(h.storage["unswitch-state"].mode, "locked");
+  assert.equal(h.storage["unswitch-state"].lockedTabRecords[0].url, "https://focus.example/");
+});
+
+test("same-site navigation stays on the focused tab", async () => {
+  const h = createHarness();
+  await h.message("toggleLock", { intent: "lock", tabId: 1, taskText: "" });
+  h.tabUpdates.length = 0;
+  h.tabs.get(1).url = "https://focus.example/next";
+  h.events.updated.listener(1, { url: "https://focus.example/next", status: "complete" });
+  await h.flush();
+  assert.equal(h.tabUpdates.some(({ changes }) => changes.url), false);
+  assert.equal(h.storage["unswitch-state"].lockedTabRecords[0].url, "https://focus.example/next");
+});
+
+test("a donation amount can be any positive number and is not charged", async () => {
+  const h = createHarness();
+  const chosen = await h.message("chooseDonationAmount", { amount: 7.5 });
+  assert.equal(chosen.success, true);
+  assert.equal(chosen.amount, 7.5);
+  assert.equal(chosen.charged, false);
+  assert.equal(chosen.destination, null);
+  assert.match(chosen.message, /donation link is still needed/);
+  assert.equal((await h.message("getDonationChoice")).amount, 7.5);
+  assert.equal((await h.message("chooseDonationAmount", { amount: 0 })).error, "Choose a donation amount greater than zero.");
+  assert.equal((await h.message("startCheckout", { plan: "monthly" })).error, "Unknown action");
+});
+
+test("the lock screen is a black page with a lock icon", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const js = fs.readFileSync(path.join(__dirname, "../content/blocker.js"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "../content/blocker.css"), "utf8");
+  assert.match(js, /🔒/);
+  assert.match(css, /background: #000/);
+  assert.equal(js.includes("Tab Locked"), false);
 });

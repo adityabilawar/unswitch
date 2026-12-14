@@ -46,17 +46,7 @@
     blocker.setAttribute("aria-labelledby", "unswitch-blocker-title");
     blocker.innerHTML = `
       <div class="unswitch-blocker-shell">
-        <div class="unswitch-blocker-orb" aria-hidden="true"></div>
-        <div class="unswitch-blocker-card">
-          <span class="unswitch-blocker-icon">Locked</span>
-          <h1 class="unswitch-blocker-title" id="unswitch-blocker-title">Tab Locked</h1>
-          <p class="unswitch-blocker-message">
-            Return to your focus tab or unlock Tab Lock to keep browsing.
-          </p>
-          <p class="unswitch-blocker-quote" hidden></p>
-          <img class="unswitch-blocker-image" alt="" hidden>
-          <p class="unswitch-blocker-task" hidden></p>
-        </div>
+        <span class="unswitch-blocker-icon" id="unswitch-blocker-title" aria-label="Locked">🔒</span>
       </div>
     `;
 
@@ -160,4 +150,6 @@
   window.addEventListener("pageshow", refreshBlockState);
   window.addEventListener("focus", refreshBlockState);
   refreshBlockState();
+  setTimeout(refreshBlockState, 40);
+  setTimeout(refreshBlockState, 160);
 })();

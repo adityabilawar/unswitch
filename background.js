@@ -1,31 +1,18 @@
 /**
  * Tab Lock – Focus Mode
  * Background service worker. Locks the current tab and returns to it after a switch.
- * Pro behavior lives behind an entitlement check. Free sessions never require it.
  */
-
-importScripts(
-  "shared/pro-config.js",
-  "shared/entitlement.js",
-  "shared/stats.js",
-  "shared/pro-settings.js"
-);
 
 const ALARM_FOCUS = "pomodoro-focus";
 const ALARM_BREAK = "pomodoro-break";
 const ALARM_RECONCILE = "tab-lock-reconcile";
-const ALARM_SCHEDULE = "tab-lock-schedule";
 const STORAGE_KEY = "unswitch-state";
 const LIVE_SESSION_KEY = "unswitch-live-session";
 const RECONCILE_ATTEMPTS_KEY = "unswitch-reconcile-attempts";
-const PRO_SETTINGS_KEY = "unswitch-pro-settings";
-const LICENSE_KEY = "unswitch-license";
-const STATS_KEY = "unswitch-stats";
-const INSTALL_KEY = "unswitch-install-id";
-const API_BASE_KEY = "unswitch-api-base";
-const STRICT_UNTIL_KEY = "unswitch-strict-until";
-const SCHEDULE_CURSOR_KEY = "unswitch-schedule-cursor";
+const DONATION_AMOUNT_KEY = "unswitch-donation-amount";
 const MAX_TAB_RECONCILE_ATTEMPTS = 5;
+/** Long enough for the black lock screen to paint before the focused tab returns. */
+const LOCK_SCREEN_MS = 700;
 
 const DEFAULT_STATE = {
   mode: "off",
@@ -38,19 +25,12 @@ const DEFAULT_STATE = {
   taskText: "",
   /** Confirm before leaving the current site from the locked tab. Opt-in to avoid surprise dialogs. */
   leaveDomainWarning: false,
-  /** Hostnames restored from a Pro focus set. Empty for every free session. */
   allowedHosts: null,
-  /** Sanitized Pro blocked-screen options, or null when the install is not entitled. */
-  proDisplay: null,
+  /** True while the locked tab is showing the black lock screen before its page is restored. */
+  holdLockScreen: false,
+  /** Page to restore when the locked tab goes to another website. */
+  focusUrl: "",
 };
-
-let proSettings = null;
-let licenseRecord = null;
-let statsRecord = null;
-let installId = "";
-let apiBaseOverride = "";
-let strictUntil = null;
-let scheduleCursor = "";
 
 let state = { ...DEFAULT_STATE };
 /** False after a browser restart until saved tabs are rebound to live ids. */
@@ -101,77 +81,78 @@ function queueDeferredWork(fn) {
 }
 
 async function loadState() {
-  const result = await chrome.storage.local.get([
-    STORAGE_KEY,
-    PRO_SETTINGS_KEY,
-    LICENSE_KEY,
-    STATS_KEY,
-    INSTALL_KEY,
-    API_BASE_KEY,
-    STRICT_UNTIL_KEY,
-    SCHEDULE_CURSOR_KEY,
-  ]);
+  const result = await chrome.storage.local.get(STORAGE_KEY);
   state = { ...DEFAULT_STATE, ...result[STORAGE_KEY] };
   collapseToCurrentTabLock();
-  proSettings = TabLockProSettings.sanitize(result[PRO_SETTINGS_KEY]);
-  licenseRecord = result[LICENSE_KEY] || null;
-  statsRecord = TabLockStats.normalize(result[STATS_KEY]);
-  installId = typeof result[INSTALL_KEY] === "string" ? result[INSTALL_KEY] : "";
-  apiBaseOverride = typeof result[API_BASE_KEY] === "string" ? result[API_BASE_KEY] : "";
-  strictUntil = typeof result[STRICT_UNTIL_KEY] === "number" ? result[STRICT_UNTIL_KEY] : null;
-  scheduleCursor = typeof result[SCHEDULE_CURSOR_KEY] === "string" ? result[SCHEDULE_CURSOR_KEY] : "";
   liveSessionKnown = await hasLiveSession();
   return state;
 }
 
-function isPro() {
+function hostOf(url) {
   try {
-    return TabLockEntitlement.hasCachedAccess(
-      licenseRecord,
-      Date.now(),
-      TabLockProConfig.REVALIDATE_MS,
-      TabLockProConfig.OFFLINE_GRACE_MS
-    ).pro;
+    return new URL(url).hostname.replace(/^www\./, "").toLowerCase();
   } catch (_) {
-    return false;
+    return "";
   }
 }
 
-function effectiveApiBase() {
-  const configured = TabLockProConfig.API_BASE || "";
-  return TabLockProSettings.normalizeApiBase(apiBaseOverride || configured);
+function isOtherWebsite(fromUrl, toUrl) {
+  const fromHost = hostOf(fromUrl);
+  const toHost = hostOf(toUrl);
+  if (!fromHost || !toHost) return false;
+  if (fromHost === toHost) return false;
+  if (toHost.endsWith("." + fromHost) || fromHost.endsWith("." + toHost)) return false;
+  return true;
 }
 
-function proSnapshot() {
-  const access = TabLockEntitlement.hasCachedAccess(
-    licenseRecord,
-    Date.now(),
-    TabLockProConfig.REVALIDATE_MS,
-    TabLockProConfig.OFFLINE_GRACE_MS
-  );
-  const now = Date.now();
-  const timed =
-    access.pro &&
-    proSettings?.strict?.mode === "timed" &&
-    typeof strictUntil === "number" &&
-    strictUntil > now;
-  return {
-    entitled: Boolean(access.pro),
-    plan: access.pro ? access.plan : null,
-    status: access.status || null,
-    currentPeriodEnd: access.currentPeriodEnd ?? null,
-    stale: Boolean(access.stale),
-    settings: TabLockProSettings.publicSettings(proSettings),
-    stats: access.pro ? TabLockStats.present(statsRecord, now) : null,
-    plans: TabLockProConfig.listPlans(),
-    apiBase: effectiveApiBase(),
-    installId: installId || "",
-    sessionGate: {
-      timedUntil: timed ? strictUntil : null,
-      phrase: Boolean(access.pro && proSettings?.strict?.mode === "phrase" && isSessionActive()),
-      password: Boolean(access.pro && proSettings?.protection?.enabled),
-    },
-  };
+function waitForLockScreen() {
+  return new Promise((resolve) => setTimeout(resolve, LOCK_SCREEN_MS));
+}
+
+/** Paint the black lock screen directly so it appears even if the page script is still starting. */
+async function paintLockScreen(tabId) {
+  if (!tabId) return;
+  try {
+    await chrome.scripting.insertCSS({
+      target: { tabId },
+      files: ["content/blocker.css"],
+    });
+  } catch (_) {}
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const root = document.documentElement;
+        if (!root) return false;
+        let blocker = document.getElementById("unswitch-blocker");
+        if (!blocker) {
+          blocker = document.createElement("div");
+          blocker.id = "unswitch-blocker";
+          blocker.setAttribute("role", "dialog");
+          blocker.setAttribute("aria-modal", "true");
+          blocker.innerHTML =
+            '<div class="unswitch-blocker-shell"><span class="unswitch-blocker-icon" aria-label="Locked">🔒</span></div>';
+          root.appendChild(blocker);
+        }
+        blocker.classList.add("unswitch-blocker-active");
+        blocker.style.position = "fixed";
+        blocker.style.inset = "0";
+        blocker.style.zIndex = "2147483647";
+        blocker.style.background = "#000";
+        blocker.style.display = "grid";
+        blocker.style.placeItems = "center";
+        const icon = blocker.querySelector(".unswitch-blocker-icon");
+        if (icon) {
+          icon.style.fontSize = "72px";
+          icon.style.lineHeight = "1";
+          icon.style.color = "#fff";
+        }
+        root.classList.add("unswitch-blocked");
+        document.body?.classList.add("unswitch-blocked");
+        return true;
+      },
+    });
+  } catch (_) {}
 }
 
 /** Older sessions may still carry extra allowed tabs or a Pomodoro. Keep only the current tab lock. */
@@ -209,253 +190,13 @@ function collapseToCurrentTabLock() {
   state.pomodoroSound = null;
 }
 
-async function persistStats() {
-  await chrome.storage.local.set({ [STATS_KEY]: statsRecord });
-}
+async function noteSessionFocus() {}
 
-async function noteSessionFocus(newSession) {
-  if (!isPro()) return;
-  statsRecord = TabLockStats.noteFocusStart(statsRecord, Date.now(), newSession);
-  await persistStats();
-}
+async function noteSessionPause() {}
 
-async function noteSessionPause() {
-  if (!isPro()) return;
-  statsRecord = TabLockStats.noteFocusPause(statsRecord, Date.now());
-  await persistStats();
-}
+async function noteSwitchAttempt() {}
 
-async function noteSwitchAttempt() {
-  if (!isPro()) return;
-  statsRecord = TabLockStats.noteSwitch(statsRecord, Date.now());
-  await persistStats();
-}
-
-async function armStrictIfNeeded() {
-  if (!isPro() || proSettings?.strict?.mode !== "timed") return;
-  if (typeof strictUntil === "number" && strictUntil > Date.now()) return;
-  strictUntil = Date.now() + proSettings.strict.durationMinutes * 60 * 1000;
-  await chrome.storage.local.set({ [STRICT_UNTIL_KEY]: strictUntil });
-}
-
-async function endSessionDenial(message) {
-  if (!isPro()) return null;
-  let passwordOk = true;
-  if (proSettings?.protection?.enabled) {
-    passwordOk = await TabLockProSettings.verifyPassword(message?.password || "", proSettings.protection);
-  }
-  return TabLockProSettings.sessionEndDenial({
-    settings: proSettings,
-    strictUntil,
-    entitled: true,
-    now: Date.now(),
-    challenge: message?.challenge || "",
-    passwordOk,
-  });
-}
-
-async function proMutationDenial(message) {
-  if (!isPro()) return { error: "Pro feature", code: "pro" };
-  const now = Date.now();
-  if (proSettings?.strict?.mode === "timed" && typeof strictUntil === "number" && strictUntil > now) {
-    return TabLockProSettings.sessionEndDenial({
-      settings: proSettings,
-      strictUntil,
-      entitled: true,
-      now,
-      challenge: "",
-      passwordOk: true,
-    });
-  }
-  if (isSessionActive() && proSettings?.strict?.mode === "phrase") {
-    const denial = TabLockProSettings.sessionEndDenial({
-      settings: proSettings,
-      strictUntil: null,
-      entitled: true,
-      now,
-      challenge: message?.challenge || "",
-      passwordOk: true,
-    });
-    if (denial) return denial;
-  }
-  if (proSettings?.protection?.enabled) {
-    const ok = await TabLockProSettings.verifyPassword(message?.password || "", proSettings.protection);
-    if (!ok) return { error: "Enter your protection password to change Pro settings.", code: "protection" };
-  }
-  return null;
-}
-
-async function persistProDisplayIfNeeded() {
-  const display = isPro() ? TabLockProSettings.publicDisplay(proSettings) : null;
-  const previous = state.proDisplay || null;
-  if (JSON.stringify(previous) === JSON.stringify(display)) return;
-  state.proDisplay = display;
-  await saveState();
-}
-
-async function ensureInstallId() {
-  if (installId) return installId;
-  installId = crypto.randomUUID();
-  await chrome.storage.local.set({ [INSTALL_KEY]: installId });
-  return installId;
-}
-
-function applyUninstallUrl() {
-  if (typeof chrome.runtime?.setUninstallURL !== "function") return;
-  const base = effectiveApiBase();
-  if (isPro() && proSettings?.protection?.enabled && base && installId) {
-    chrome.runtime.setUninstallURL(`${base}/api/uninstall?installId=${encodeURIComponent(installId)}`);
-    return;
-  }
-  chrome.runtime.setUninstallURL("");
-}
-
-async function hydrateProSettingsFromSync() {
-  if (!chrome.storage?.sync?.get || proSettings?.syncEnabled === false) return;
-  try {
-    const remote = await chrome.storage.sync.get(PRO_SETTINGS_KEY);
-    if (!remote?.[PRO_SETTINGS_KEY]) return;
-    proSettings = TabLockProSettings.sanitize(remote[PRO_SETTINGS_KEY]);
-    await chrome.storage.local.set({ [PRO_SETTINGS_KEY]: proSettings });
-  } catch (_) {}
-}
-
-async function saveProSettings() {
-  proSettings = TabLockProSettings.sanitize(proSettings);
-  await chrome.storage.local.set({ [PRO_SETTINGS_KEY]: proSettings });
-  let synced = false;
-  let syncError = "";
-  if (proSettings.syncEnabled !== false && chrome.storage?.sync?.set) {
-    try {
-      await chrome.storage.sync.set({ [PRO_SETTINGS_KEY]: proSettings });
-      synced = true;
-    } catch (error) {
-      syncError = error?.message || "Chrome sync failed.";
-    }
-  }
-  await persistProDisplayIfNeeded();
-  await runSchedule();
-  applyUninstallUrl();
-  return { saved: true, synced, syncError };
-}
-
-async function setScheduleCursor(key) {
-  scheduleCursor = key;
-  await chrome.storage.local.set({ [SCHEDULE_CURSOR_KEY]: key });
-}
-
-async function runSchedule(now = Date.now()) {
-  if (!isPro() || !proSettings?.schedule?.enabled) {
-    if (chrome.alarms?.clear) await chrome.alarms.clear(ALARM_SCHEDULE);
-    return;
-  }
-  const existing = await readAlarm(ALARM_SCHEDULE);
-  if (!existing) await chrome.alarms.create(ALARM_SCHEDULE, { periodInMinutes: 1 });
-  const decision = TabLockProSettings.scheduleDecision(proSettings.schedule, now, scheduleCursor);
-  if (!decision) return;
-  if (decision.action === "lock") {
-    if (isSessionActive()) {
-      await setScheduleCursor(decision.key);
-      return;
-    }
-    let tab = null;
-    try {
-      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-      tab = active || null;
-    } catch (_) {}
-    if (!tab?.id) return;
-    await setScheduleCursor(decision.key);
-    await enableLock(tab, "");
-    return;
-  }
-  if (decision.action === "unlock" && isSessionActive()) {
-    if (proSettings.protection?.enabled) return;
-    const denial = TabLockProSettings.sessionEndDenial({
-      settings: proSettings,
-      strictUntil,
-      entitled: true,
-      now,
-      challenge: "",
-      passwordOk: true,
-    });
-    if (denial?.code === "strict") return;
-    await setScheduleCursor(decision.key);
-    await disableLock();
-  }
-}
-
-async function maybeAdmitAllowedHost() {
-  return false;
-}
-
-async function maybeRedirectBlockedTab(tabId, epoch) {
-  const target = state.proDisplay?.redirectUrl;
-  if (!isPro() || !target || epoch !== sessionEpoch || !shouldBlockTab(tabId)) return;
-  let current = "";
-  try {
-    const tab = await chrome.tabs.get(tabId);
-    current = tabUrl(tab);
-  } catch (_) {
-    return;
-  }
-  if (epoch !== sessionEpoch || !shouldBlockTab(tabId) || current === target) return;
-  try {
-    await chrome.tabs.update(tabId, { url: target });
-  } catch (_) {}
-}
-
-async function refreshLicense(explicit) {
-  const base = effectiveApiBase();
-  if (!base) {
-    return explicit
-      ? { ...proSnapshot(), error: "Add your license server URL in Pro settings.", code: "setup" }
-      : proSnapshot();
-  }
-  try {
-    const install = await ensureInstallId();
-    const url = new URL("/api/license", base);
-    url.searchParams.set("installId", install);
-    if (licenseRecord?.token) url.searchParams.set("token", licenseRecord.token);
-    const response = await fetch(url.toString());
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error || "License check failed.");
-    licenseRecord = {
-      token: body.token || "",
-      plan: body.plan || null,
-      status: body.status || "inactive",
-      currentPeriodEnd: body.currentPeriodEnd ?? null,
-      checkedAt: Date.now(),
-      installId: install,
-    };
-    await chrome.storage.local.set({ [LICENSE_KEY]: licenseRecord });
-    await persistProDisplayIfNeeded();
-    await runSchedule();
-    applyUninstallUrl();
-    return proSnapshot();
-  } catch (error) {
-    const access = TabLockEntitlement.hasCachedAccess(
-      licenseRecord,
-      Date.now(),
-      TabLockProConfig.REVALIDATE_MS,
-      TabLockProConfig.OFFLINE_GRACE_MS
-    );
-    if (access.pro) return { ...proSnapshot(), stale: true };
-    return { ...proSnapshot(), entitled: false, error: error.message || "License check failed." };
-  }
-}
-
-async function refreshLicenseIfStale() {
-  const access = TabLockEntitlement.hasCachedAccess(
-    licenseRecord,
-    Date.now(),
-    TabLockProConfig.REVALIDATE_MS,
-    TabLockProConfig.OFFLINE_GRACE_MS
-  );
-  if (!effectiveApiBase()) return;
-  if (licenseRecord?.checkedAt && !access.stale && access.pro) return;
-  if (!licenseRecord && !installId) return;
-  await refreshLicense(false);
-}
+async function armStrictIfNeeded() {}
 
 function getLockedTabIdsArray() {
   if (state.lockedTabIds?.length) return state.lockedTabIds;
@@ -602,7 +343,9 @@ function isSessionActive() {
 function shouldBlockTab(tabId) {
   // Stale ids from the previous browser session must not block whatever tab reused them.
   if (isSessionActive() && !liveSessionKnown) return false;
-  return Boolean(isTabLockActive() && tabId && !getLockedTabIdSet().has(tabId));
+  if (!isTabLockActive() || !tabId) return false;
+  if (!getLockedTabIdSet().has(tabId)) return true;
+  return Boolean(state.holdLockScreen);
 }
 
 function shouldWarnOnLeaveDomain(tabId) {
@@ -850,13 +593,17 @@ async function beginRedirect(tabId, epoch) {
   };
   await noteSwitchAttempt();
   if (epoch !== sessionEpoch) return null;
+  // Paint the black lock screen on the other tab, then return. Do not wait for the page script.
+  await paintLockScreen(tabId);
+  queueDeferredWork(() => syncBlockStateForTab(tabId));
+  await waitForLockScreen();
+  if (epoch !== sessionEpoch) return null;
   focusLockedTab(plan.lockedTabId, plan.lockedWindowId, epoch);
   return plan;
 }
 
 function continueRedirect(plan) {
   if (!plan || plan.epoch !== sessionEpoch) return;
-  maybeRedirectBlockedTab(plan.tabId, plan.epoch);
   queueDeferredWork(() => syncBlockStateForTab(plan.tabId));
 }
 
@@ -907,6 +654,9 @@ async function disableLock() {
   state.lockedWindowId = null;
   state.taskText = "";
   state.allowedHosts = null;
+  state.holdLockScreen = false;
+  state.focusUrl = "";
+  restoringFocus = false;
   await saveState();
   await clearLiveSession();
   updateIcon();
@@ -927,12 +677,13 @@ async function enableLock(tab, taskText) {
   state.lockedTabRecords = [recordFromTab(tab, true)];
   state.taskText = String(taskText || "").trim();
   state.allowedHosts = null;
+  state.holdLockScreen = false;
+  state.focusUrl = tabUrl(tab);
   await saveState();
   await markLiveSession();
   await clearPomodoroAlarms();
   await armStrictIfNeeded();
   await noteSessionFocus(true);
-  await persistProDisplayIfNeeded();
   updateIcon();
   queueDeferredWork(async () => {
     await injectReminderForLockedTabs();
@@ -958,8 +709,14 @@ async function resolveTargetTab(message) {
 
 function rememberTabUrl(tabId, url) {
   if (!url || !isSessionActive() || !getLockedTabIdSet().has(tabId)) return false;
-  const records = recordsFromState();
+  const focusUrl = state.focusUrl || recordsFromState().find((record) => record.id === tabId)?.url || "";
+  if (focusUrl && isOtherWebsite(focusUrl, url)) return false;
   let changed = false;
+  if (state.focusUrl !== url) {
+    state.focusUrl = url;
+    changed = true;
+  }
+  const records = recordsFromState();
   state.lockedTabRecords = records.map((record) => {
     if (record.id !== tabId || record.url === url) return record;
     changed = true;
@@ -968,8 +725,59 @@ function rememberTabUrl(tabId, url) {
   return changed;
 }
 
+let restoringFocus = false;
+
+async function restoreFocusedPage(tabId, epoch) {
+  if (restoringFocus) return;
+  if (epoch != null && epoch !== sessionEpoch) return;
+  if (!isTabLockActive() || tabId !== state.lockedTabId) return;
+  let current = "";
+  try {
+    current = tabUrl(await chrome.tabs.get(tabId));
+  } catch (_) {
+    return;
+  }
+  const record = recordsFromState().find((item) => item.id === tabId);
+  const focusUrl = state.focusUrl || record?.url || "";
+  if (!focusUrl || !current || !isOtherWebsite(focusUrl, current)) return;
+
+  restoringFocus = true;
+  state.holdLockScreen = true;
+  await saveState();
+  await paintLockScreen(tabId);
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content/blocker.js"] });
+  } catch (_) {}
+  await syncBlockStateForTab(tabId);
+  await paintLockScreen(tabId);
+  await waitForLockScreen();
+  if (epoch != null && epoch !== sessionEpoch) {
+    restoringFocus = false;
+    return;
+  }
+  if (!isTabLockActive() || state.lockedTabId !== tabId) {
+    restoringFocus = false;
+    return;
+  }
+  try {
+    await chrome.tabs.update(tabId, { url: focusUrl, active: true });
+  } catch (_) {}
+  state.holdLockScreen = false;
+  state.focusUrl = focusUrl;
+  await saveState();
+  restoringFocus = false;
+  focusLockedTab(state.lockedTabId, state.lockedWindowId, epoch);
+  queueDeferredWork(async () => {
+    await syncBlockStateForTab(tabId);
+    await injectReminderForTab(tabId);
+  });
+}
+
 async function handleTabUpdated(tabId, changeInfo) {
   if (changeInfo.status !== "loading" && changeInfo.status !== "complete") return;
+  if (isTabLockActive() && tabId === state.lockedTabId && !state.holdLockScreen && !restoringFocus) {
+    await restoreFocusedPage(tabId, sessionEpoch);
+  }
   await syncBlockStateForTab(tabId);
   if (changeInfo.status === "complete") {
     await injectReminderForTab(tabId);
@@ -990,10 +798,22 @@ async function handleTabRemoved(tabId) {
 }
 
 async function handleTabCreated(tab) {
-  if (!isTabLockActive()) return;
+  if (!isTabLockActive() || !liveSessionKnown) return;
+  if (!tab?.id || getLockedTabIdSet().has(tab.id)) return;
 
-  // Only the current tab stays unlocked. A newly opened tab is blocked and returned from.
-  await syncBlockStateForTab(tab.id);
+  // Give tab replacement a moment to adopt the new id before treating it as a new tab.
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  if (!isTabLockActive() || getLockedTabIdSet().has(tab.id)) return;
+  try {
+    await chrome.tabs.get(tab.id);
+  } catch (_) {
+    return;
+  }
+  if (getLockedTabIdSet().has(tab.id)) return;
+  try {
+    await chrome.tabs.remove(tab.id);
+  } catch (_) {}
+  focusLockedTab(state.lockedTabId, state.lockedWindowId, sessionEpoch);
 }
 
 async function handleTabReplaced(addedTabId, removedTabId) {
@@ -1046,13 +866,11 @@ async function enforceActiveTab(tabId, scheduledEpoch) {
   await healTabs();
   await ensurePomodoroArmed();
   if (scheduledEpoch !== sessionEpoch) return null;
-  if (isPro() && state.allowedHosts?.length) {
-    try {
-      const tab = await chrome.tabs.get(tabId);
-      if (await maybeAdmitAllowedHost(tabId, tabUrl(tab))) await saveState();
-    } catch (_) {}
-  }
   if (scheduledEpoch !== sessionEpoch) return null;
+  if (tabId === state.lockedTabId) {
+    await restoreFocusedPage(tabId, scheduledEpoch);
+    return null;
+  }
   return beginRedirect(tabId, scheduledEpoch);
 }
 
@@ -1070,10 +888,6 @@ async function enforceWindow(windowId, scheduledEpoch) {
 }
 
 async function handleAlarm(alarm) {
-  if (alarm?.name === ALARM_SCHEDULE) {
-    await runSchedule();
-    return;
-  }
   if (alarm?.name === ALARM_RECONCILE) {
     await reconcileTabsAfterRestart();
     await ensurePomodoroArmed();
@@ -1083,19 +897,10 @@ async function handleAlarm(alarm) {
   }
 }
 
-async function maintainPro() {
-  await hydrateProSettingsFromSync();
-  await refreshLicenseIfStale();
-  await runSchedule();
-  await persistProDisplayIfNeeded();
-  applyUninstallUrl();
-}
-
 function wakeSession() {
   runStateTask(async () => {
     await ensurePomodoroArmed();
     await healTabs();
-    await maintainPro();
     updateIcon();
   })
     .then(() => {
@@ -1128,7 +933,6 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.url) {
     runStateTask(async () => {
       let changed = rememberTabUrl(tabId, changeInfo.url);
-      if (await maybeAdmitAllowedHost(tabId, changeInfo.url)) changed = true;
       if (changed) await saveState();
     });
   }
@@ -1162,15 +966,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "getState":
         await healTabs();
         updateIcon();
-        return { state, pro: proSnapshot() };
+        return { state };
 
-      case "getProState":
-        await hydrateProSettingsFromSync();
-        return { pro: proSnapshot() };
+      case "getDonationChoice": {
+        const stored = await chrome.storage.local.get(DONATION_AMOUNT_KEY);
+        const amount = Number(stored[DONATION_AMOUNT_KEY]);
+        return { amount: Number.isFinite(amount) && amount > 0 ? amount : null, destination: null };
+      }
+
+      case "chooseDonationAmount": {
+        const amount = Number(message.amount);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          return { error: "Choose a donation amount greater than zero." };
+        }
+        const rounded = Math.round(amount * 100) / 100;
+        await chrome.storage.local.set({ [DONATION_AMOUNT_KEY]: rounded });
+        return {
+          success: true,
+          amount: rounded,
+          charged: false,
+          destination: null,
+          message: "A donation link is still needed before this amount can be charged.",
+        };
+      }
 
       case "unlockLock": {
-        const denial = await endSessionDenial(message);
-        if (denial) return denial;
         await disableLock();
         return { locked: false };
       }
@@ -1178,7 +998,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "getTabBlockState": {
         await healTabs();
         const tabId = sender?.tab?.id;
-        return { blocked: shouldBlockTab(tabId) };
+        if (shouldBlockTab(tabId)) return { blocked: true };
+        if (isTabLockActive() && liveSessionKnown && tabId === state.lockedTabId) {
+          const current = sender?.tab?.url || sender?.url || "";
+          const focusUrl = state.focusUrl || "";
+          if (state.holdLockScreen || restoringFocus) return { blocked: true };
+          if (focusUrl && current && isOtherWebsite(focusUrl, current)) return { blocked: true };
+        }
+        return { blocked: false };
       }
 
       case "getLeaveDomainWarningState": {
@@ -1206,8 +1033,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
         } else if (active || message.intent === "unlock") {
           if (active) {
-            const denial = await endSessionDenial(message);
-            if (denial) return denial;
             await disableLock();
           }
           return { locked: false };
@@ -1269,149 +1094,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           : { error: "No active tab" };
       }
 
-      case "setProSettings": {
-        const denial = await proMutationDenial(message);
-        if (denial) return denial;
-        const problem = TabLockProSettings.explainSettings(message.patch);
-        if (problem) return { error: problem };
-        proSettings = TabLockProSettings.mergeSettings(proSettings, message.patch);
-        const saved = await saveProSettings();
-        return { success: true, ...saved, pro: proSnapshot() };
-      }
-
-      case "setProtection": {
-        if (!isPro()) return { error: "Pro feature", code: "pro" };
-        const current = proSettings.protection;
-        if (current?.hash) {
-          const ok = await TabLockProSettings.verifyPassword(message.currentPassword || "", current);
-          if (!ok) return { error: "That password does not match.", code: "protection" };
-        }
-        if (message.enabled === false) {
-          proSettings = { ...proSettings, protection: { enabled: false, salt: "", hash: "", iterations: 0 } };
-        } else if (message.password) {
-          const password = String(message.password);
-          if (password.length < 4 || password.length > 128) {
-            return { error: "Use a password between 4 and 128 characters." };
-          }
-          proSettings = { ...proSettings, protection: await TabLockProSettings.createProtection(password) };
-        } else if (message.enabled && current?.hash) {
-          proSettings = { ...proSettings, protection: { ...current, enabled: true } };
-        } else {
-          return { error: "Choose a password to turn protection on." };
-        }
-        const saved = await saveProSettings();
-        return { success: true, ...saved, pro: proSnapshot() };
-      }
-
-      case "saveFocusSet": {
-        const denial = await proMutationDenial(message);
-        if (denial) return denial;
-        const name = String(message.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
-        if (!name) return { error: "Name the focus set." };
-        const hosts = [];
-        for (const host of state.allowedHosts || []) {
-          const clean = TabLockProSettings.cleanHost(host);
-          if (clean && !hosts.includes(clean)) hosts.push(clean);
-        }
-        for (const id of getLockedTabIdsArray()) {
-          try {
-            const tab = await chrome.tabs.get(id);
-            const host = TabLockProSettings.hostFromUrl(tabUrl(tab));
-            if (host && !hosts.includes(host)) hosts.push(host);
-          } catch (_) {}
-        }
-        if (!hosts.length) return { error: "Lock a normal web page before saving a focus set." };
-        const focusSet = { id: crypto.randomUUID(), name, hosts, createdAt: Date.now() };
-        proSettings = {
-          ...proSettings,
-          focusSets: [...proSettings.focusSets, focusSet].slice(-30),
-        };
-        const saved = await saveProSettings();
-        return { success: true, set: focusSet, ...saved, pro: proSnapshot() };
-      }
-
-      case "deleteFocusSet": {
-        const denial = await proMutationDenial(message);
-        if (denial) return denial;
-        proSettings = {
-          ...proSettings,
-          focusSets: proSettings.focusSets.filter((set) => set.id !== message.id),
-        };
-        const saved = await saveProSettings();
-        return { success: true, ...saved, pro: proSnapshot() };
-      }
-
-      case "restoreFocusSet": {
-        const denial = await proMutationDenial(message);
-        if (denial) return denial;
-        const focusSet = proSettings.focusSets.find((set) => set.id === message.id);
-        if (!focusSet) return { error: "Focus set not found." };
-        if (!isSessionActive()) {
-          const tab = await resolveTargetTab(message);
-          if (!tab?.id) return { error: "No active tab" };
-          await enableLock(tab, message.taskText || focusSet.name);
-        }
-        state.allowedHosts = null;
-        await saveState();
-        await markLiveSession();
-        queueDeferredWork(async () => {
-          await syncBlockStateForAllTabs();
-          await injectReminderForLockedTabs();
-        });
-        return { success: true, hosts: focusSet.hosts.slice(), pro: proSnapshot() };
-      }
-
-      case "startCheckout": {
-        const base = effectiveApiBase();
-        if (!base) return { error: "Add your license server URL in Pro settings.", code: "setup" };
-        const install = await ensureInstallId();
-        try {
-          const response = await fetch(new URL("/api/checkout", base), {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ plan: message.plan, installId: install }),
-          });
-          const body = await response.json();
-          if (!response.ok || !body.url) return { error: body.error || "Checkout failed." };
-          await chrome.tabs.create({ url: body.url });
-          return { success: true, url: body.url };
-        } catch (error) {
-          return { error: error.message || "Checkout failed." };
-        }
-      }
-
-      case "activateLicense": {
-        const base = effectiveApiBase();
-        if (!base) return { error: "Add your license server URL in Pro settings.", code: "setup" };
-        const token = String(message.token || "").trim();
-        if (!token) return { error: "Paste the license key from the checkout page." };
-        licenseRecord = { ...(licenseRecord || {}), token };
-        const snapshot = await refreshLicense(true);
-        if (!snapshot.entitled) {
-          return { error: snapshot.error || "That license is not active.", pro: snapshot };
-        }
-        return { success: true, pro: snapshot };
-      }
-
+      case "setProSettings":
+      case "setProtection":
+      case "saveFocusSet":
+      case "deleteFocusSet":
+      case "restoreFocusSet":
+      case "startCheckout":
+      case "activateLicense":
       case "refreshLicense":
-        return { pro: await refreshLicense(true) };
-
-      case "setApiBase": {
-        const normalized = TabLockProSettings.normalizeApiBase(message.value);
-        if (message.value && !normalized) {
-          return { error: "Use an https license server, or http://127.0.0.1 for local testing." };
-        }
-        apiBaseOverride = normalized;
-        await chrome.storage.local.set({ [API_BASE_KEY]: normalized });
-        applyUninstallUrl();
-        return { success: true, pro: proSnapshot() };
-      }
-
-      case "exportStats": {
-        if (!isPro()) return { error: "Pro feature", code: "pro" };
-        const presented = TabLockStats.present(statsRecord, Date.now());
-        return { json: JSON.stringify(presented, null, 2), csv: TabLockStats.toCsv(presented) };
-      }
+      case "setApiBase":
+      case "exportStats":
+      case "getProState":
+        return { error: "Unknown action" };
 
       default:
         return { error: "Unknown action" };
@@ -1451,18 +1145,6 @@ chrome.runtime.onStartup.addListener(() => {
   wakeSession();
 });
 
-if (chrome.storage?.onChanged) {
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "sync" || !changes[PRO_SETTINGS_KEY]) return;
-    runStateTask(async () => {
-      if (proSettings?.syncEnabled === false) return;
-      proSettings = TabLockProSettings.sanitize(changes[PRO_SETTINGS_KEY].newValue || {});
-      await chrome.storage.local.set({ [PRO_SETTINGS_KEY]: proSettings });
-      await persistProDisplayIfNeeded();
-      await runSchedule();
-    });
-  });
-}
 
 chrome.runtime.onInstalled.addListener((details) => {
   const extensionUpdate = details?.reason === "update";
@@ -1470,7 +1152,6 @@ chrome.runtime.onInstalled.addListener((details) => {
     if (extensionUpdate) await adoptExistingTabIds();
     await ensurePomodoroArmed();
     await healTabs();
-    await maintainPro();
     updateIcon();
   })
     .then(() => {

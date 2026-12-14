@@ -12,17 +12,9 @@ const taskInputWrap = document.getElementById("taskInputWrap");
 const taskDisplay = document.getElementById("taskDisplay");
 const taskDisplayText = document.getElementById("taskDisplayText");
 const leaveDomainWarning = document.getElementById("leaveDomainWarning");
-const sessionGate = document.getElementById("sessionGate");
-const gatePassword = document.getElementById("gatePassword");
-const gatePhrase = document.getElementById("gatePhrase");
-const gateNote = document.getElementById("gateNote");
-const proBadge = document.getElementById("proBadge");
-const proLead = document.getElementById("proLead");
-const proPlans = document.getElementById("proPlans");
-const proMessage = document.getElementById("proMessage");
-const licenseKey = document.getElementById("licenseKey");
-const activateLicense = document.getElementById("activateLicense");
-const openPro = document.getElementById("openPro");
+const donationAmount = document.getElementById("donationAmount");
+const donationMessage = document.getElementById("donationMessage");
+const chooseDonation = document.getElementById("chooseDonation");
 
 const MESSAGE_TIMEOUT_MS = 4000;
 
@@ -124,7 +116,6 @@ async function refreshState() {
     if (leaveDomainWarning) {
       leaveDomainWarning.checked = Boolean(res.state.leaveDomainWarning);
     }
-    updateProUI(res.pro, inSession);
     return res;
   } catch (e) {
     tabInfo.textContent = "Error loading state";
@@ -151,7 +142,6 @@ lockToggle.addEventListener("click", async () => {
       taskText: task,
       intent,
       tabId,
-      ...gatePayload(),
     });
     if (res.error) {
       tabInfo.textContent = res.error;
@@ -175,75 +165,45 @@ leaveDomainWarning?.addEventListener("change", async () => {
   await refreshState();
 });
 
-function gatePayload() {
-  return {
-    password: gatePassword?.value || "",
-    challenge: gatePhrase?.value || "",
-  };
-}
-
-function updateProUI(pro, inSession) {
-  if (!pro || !proBadge) return;
-  const gate = pro.sessionGate || {};
-  const showGate = inSession && (gate.timedUntil || gate.phrase || gate.password);
-  sessionGate?.classList.toggle("hidden", !showGate);
-  gatePassword?.classList.toggle("hidden", !gate.password);
-  gatePhrase?.classList.toggle("hidden", !gate.phrase);
-  if (gate.timedUntil) {
-    const clock = new Date(gate.timedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    if (gateNote) gateNote.textContent = `Strict mode is on until ${clock}. Closing the locked tab still ends the session.`;
-  } else if (showGate && gateNote && !gateNote.textContent) {
-    gateNote.textContent = "Ending this session needs the field above.";
-  }
-
-  proBadge.textContent = pro.entitled ? `Pro${pro.plan ? ` · ${pro.plan}` : ""}` : "Free";
-  proPlans?.classList.toggle("hidden", Boolean(pro.entitled));
-  document.querySelector(".pro-activate")?.classList.toggle("hidden", Boolean(pro.entitled));
-  if (!showGate && gateNote) gateNote.textContent = "";
-  if (pro.entitled) {
-    proLead.textContent = "Pro is active on this browser. Open settings for strict mode, schedules, stats, and the blocked screen.";
-  }
-
-  if (proPlans && proPlans.childElementCount === 0 && Array.isArray(pro.plans)) {
-    for (const plan of pro.plans) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "plan-button";
-      const title = document.createElement("strong");
-      title.textContent = plan.label;
-      const detail = document.createElement("span");
-      detail.textContent = plan.summary;
-      button.append(title, detail);
-      button.addEventListener("click", async () => {
-        button.disabled = true;
-        const res = await sendMessage("startCheckout", { plan: plan.id });
-        if (proMessage) {
-          proMessage.textContent = res.error || "Checkout opened in a new tab. Paste the license key here when it finishes.";
-        }
-        button.disabled = false;
-      });
-      proPlans.append(button);
-    }
+function markDonationAmount(amount) {
+  for (const button of document.querySelectorAll(".donation-amount")) {
+    button.classList.toggle("selected", Number(button.dataset.amount) === Number(amount));
   }
 }
 
-openPro?.addEventListener("click", () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL("pro/pro.html") });
+for (const button of document.querySelectorAll(".donation-amount")) {
+  button.addEventListener("click", () => {
+    donationAmount.value = button.dataset.amount;
+    markDonationAmount(button.dataset.amount);
+  });
+}
+
+donationAmount?.addEventListener("input", () => {
+  markDonationAmount(donationAmount.value);
 });
 
-activateLicense?.addEventListener("click", async () => {
-  const res = await sendMessage("activateLicense", { token: licenseKey?.value || "" });
-  if (proMessage) proMessage.textContent = res.error || (res.pro?.entitled ? "Pro is active." : "License checked.");
-  if (res.pro?.entitled && licenseKey) licenseKey.value = "";
-  await refreshState();
+chooseDonation?.addEventListener("click", async () => {
+  const amount = Number(donationAmount?.value);
+  const res = await sendMessage("chooseDonationAmount", { amount });
+  if (donationMessage) {
+    donationMessage.textContent = res.error || `Amount chosen: $${Number(res.amount).toFixed(2)}. ${res.message}`;
+  }
 });
+
+async function restoreDonationChoice() {
+  const res = await sendMessage("getDonationChoice");
+  if (res?.amount && donationAmount && !donationAmount.value) {
+    donationAmount.value = String(res.amount);
+    markDonationAmount(res.amount);
+  }
+}
 
 refreshState();
+restoreDonationChoice();
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes["unswitch-state"] || changes["unswitch-license"] || changes["unswitch-pro-settings"])) {
+  if (area === "local" && changes["unswitch-state"]) {
     refreshState();
   }
-  if (area === "sync" && changes["unswitch-pro-settings"]) refreshState();
 });
 const timerInterval = setInterval(refreshState, 1000);
 
