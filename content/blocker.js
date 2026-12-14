@@ -149,8 +149,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes[STORAGE_KEY]) return;
     const next = changes[STORAGE_KEY].newValue;
-    const active = next?.mode === "locked" ||
-      (next?.mode === "pomodoro" && next?.pomodoroState === "focus");
+    const active = next?.mode === "locked";
     if (!active) {
       ++stateRequest;
       setBlocked(false);

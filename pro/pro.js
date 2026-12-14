@@ -3,7 +3,6 @@ const planList = document.getElementById("planList");
 const licenseMessage = document.getElementById("licenseMessage");
 const settingsMessage = document.getElementById("settingsMessage");
 const protectionMessage = document.getElementById("protectionMessage");
-const phasesEl = document.getElementById("phases");
 const focusSetsEl = document.getElementById("focusSets");
 const statsEl = document.getElementById("stats");
 const daysEl = document.getElementById("days");
@@ -28,37 +27,6 @@ function gate() {
     password: document.getElementById("settingsPassword").value,
     challenge: document.getElementById("settingsChallenge").value,
   };
-}
-
-function addPhase(focus = 25, breakMinutes = 5) {
-  const row = document.createElement("div");
-  row.className = "phase-row";
-  const focusInput = document.createElement("input");
-  focusInput.type = "number";
-  focusInput.min = "1";
-  focusInput.max = "180";
-  focusInput.value = String(focus);
-  focusInput.setAttribute("aria-label", "Focus minutes");
-  const breakInput = document.createElement("input");
-  breakInput.type = "number";
-  breakInput.min = "1";
-  breakInput.max = "60";
-  breakInput.value = String(breakMinutes);
-  breakInput.setAttribute("aria-label", "Break minutes");
-  const remove = document.createElement("button");
-  remove.type = "button";
-  remove.className = "secondary";
-  remove.textContent = "Remove";
-  remove.addEventListener("click", () => row.remove());
-  row.append(focusInput, breakInput, remove);
-  phasesEl.append(row);
-}
-
-function readPhases() {
-  return [...phasesEl.querySelectorAll(".phase-row")].map((row) => {
-    const [focus, breakMinutes] = row.querySelectorAll("input");
-    return { focus: Number(focus.value), break: Number(breakMinutes.value) };
-  });
 }
 
 function renderPlans(plans) {
@@ -153,10 +121,8 @@ function renderStats(stats) {
 }
 
 function fillForm(settings) {
-  if (!settings || phasesEl.childElementCount) return;
-  document.getElementById("useCustom").checked = settings.pomodoro.useCustom;
-  for (const phase of settings.pomodoro.cycle) addPhase(phase.focus, phase.break);
-  document.getElementById("sound").value = settings.pomodoro.sound;
+  if (!settings || document.getElementById("settingsForm").dataset.filled === "true") return;
+  document.getElementById("settingsForm").dataset.filled = "true";
   document.getElementById("strictMode").value = settings.strict.mode;
   document.getElementById("strictMinutes").value = String(settings.strict.durationMinutes);
   document.getElementById("strictPhrase").value = settings.strict.phrase || "";
@@ -168,7 +134,6 @@ function fillForm(settings) {
   document.getElementById("quote").value = settings.blockedScreen.quote;
   document.getElementById("imageUrl").value = settings.blockedScreen.imageUrl;
   document.getElementById("redirectUrl").value = settings.blockedScreen.redirectUrl;
-  document.getElementById("breathingStyle").value = settings.blockedScreen.breathingStyle;
   document.getElementById("syncEnabled").checked = settings.syncEnabled;
 }
 
@@ -190,8 +155,6 @@ async function refresh() {
   renderSets(pro.settings?.focusSets || []);
   renderStats(pro.stats);
 }
-
-document.getElementById("addPhase").addEventListener("click", () => addPhase());
 
 document.getElementById("saveApiBase").addEventListener("click", async () => {
   const res = await sendMessage("setApiBase", { value: document.getElementById("apiBase").value });
@@ -216,11 +179,6 @@ document.getElementById("settingsForm").addEventListener("submit", async (event)
   const res = await sendMessage("setProSettings", {
     ...gate(),
     patch: {
-      pomodoro: {
-        useCustom: document.getElementById("useCustom").checked,
-        cycle: readPhases(),
-        sound: document.getElementById("sound").value,
-      },
       strict: {
         mode: document.getElementById("strictMode").value,
         durationMinutes: Number(document.getElementById("strictMinutes").value),
@@ -237,7 +195,6 @@ document.getElementById("settingsForm").addEventListener("submit", async (event)
         quote: document.getElementById("quote").value,
         imageUrl: document.getElementById("imageUrl").value,
         redirectUrl: document.getElementById("redirectUrl").value,
-        breathingStyle: document.getElementById("breathingStyle").value,
       },
       syncEnabled: document.getElementById("syncEnabled").checked,
     },

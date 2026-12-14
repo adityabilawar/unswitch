@@ -16,7 +16,7 @@
 
     <section id="upgradeSection">
       <h2>Upgrade</h2>
-      <p class="status">Current tab lock, allowed tabs, the 60-minute Pomodoro, breathing pause, and reminders stay free.</p>
+      <p class="status">Locking the current tab, with an optional task, stays free.</p>
       <div class="plans" id="planList"></div>
       <label>License server
         <input id="apiBase" type="url" placeholder="https://your-project.vercel.app" />
@@ -35,23 +35,8 @@
     <form id="settingsForm">
       <fieldset id="settingsFields">
         <section>
-          <h2>Custom Pomodoro</h2>
-          <label class="check"><input id="useCustom" type="checkbox" /> Use custom focus and break lengths</label>
-          <div id="phases"></div>
-          <button class="secondary" id="addPhase" type="button">Add phase</button>
-          <label>Phase-change sound
-            <select id="sound">
-              <option value="none">None</option>
-              <option value="chime">Chime</option>
-              <option value="bell">Bell</option>
-              <option value="ding">Ding</option>
-            </select>
-          </label>
-        </section>
-
-        <section>
           <h2>Strict mode</h2>
-          <p class="status">Disables Lifeline and unlock until the timer ends, or until the challenge phrase is typed. Chrome can still end a session if the focus tab is closed.</p>
+          <p class="status">Disables unlock until the timer ends, or until the challenge phrase is typed. Chrome can still end a session if the locked tab is closed.</p>
           <label>Mode
             <select id="strictMode">
               <option value="off">Off</option>
@@ -90,13 +75,6 @@
           <label>Redirect URL (https)
             <input id="redirectUrl" type="url" placeholder="https://example.com/focus" />
           </label>
-          <label>Breathing ritual when that option is selected
-            <select id="breathingStyle">
-              <option value="classic">Classic, 10 seconds</option>
-              <option value="box">Box breath, 16 seconds</option>
-              <option value="478">4-7-8 breath, 19 seconds</option>
-            </select>
-          </label>
         </section>
 
         <section>
@@ -117,7 +95,7 @@
 
     <section>
       <h2>Focus sets</h2>
-      <p class="status">Save the sites in the current allowed tabs, then restore them in one click.</p>
+      <p class="status">Save the site of the locked tab. Restoring locks the current tab.</p>
       <div class="row">
         <input id="setName" type="text" maxlength="40" placeholder="Set name" />
         <button id="saveSet" type="button">Save current tabs</button>
@@ -136,7 +114,7 @@
 
     <section>
       <h2>Protection</h2>
-      <p class="status">Requires this password before unlock, Lifeline, or Pro setting changes. Chrome does not let extensions block uninstall. When a license server is set, removing Tab Lock opens a local explanation page and does not record the visit.</p>
+      <p class="status">Requires this password before unlock or Pro setting changes. Chrome does not let extensions block uninstall. When a license server is set, removing Tab Lock opens a local explanation page and does not record the visit.</p>
       <label>Current password
         <input id="currentPassword" type="password" autocomplete="current-password" />
       </label>

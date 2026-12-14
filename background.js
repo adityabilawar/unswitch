@@ -1,6 +1,6 @@
 /**
  * Tab Lock – Focus Mode
- * Background service worker - core tab lock and pomodoro logic.
+ * Background service worker. Locks the current tab and returns to it after a switch.
  * Pro behavior lives behind an entitlement check. Free sessions never require it.
  */
 
@@ -8,15 +8,8 @@ importScripts(
   "shared/pro-config.js",
   "shared/entitlement.js",
   "shared/stats.js",
-  "shared/pro-settings.js",
-  "shared/rituals.js"
+  "shared/pro-settings.js"
 );
-
-const POMODORO_CYCLE = [
-  { focus: 60, break: 5 },
-  { focus: 60, break: 10 },
-  { focus: 60, break: 20 },
-];
 
 const ALARM_FOCUS = "pomodoro-focus";
 const ALARM_BREAK = "pomodoro-break";
@@ -43,17 +36,8 @@ const DEFAULT_STATE = {
   lockedTabRecords: null,
   lockedWindowId: null,
   taskText: "",
-  /** "breathing" = 10s inhale/exhale ritual; "none" = return immediately. */
-  wrongTabInterstitial: "none",
-  /** Confirm before leaving the current site from an allowed tab. Opt-in to avoid surprise dialogs. */
+  /** Confirm before leaving the current site from the locked tab. Opt-in to avoid surprise dialogs. */
   leaveDomainWarning: false,
-  pomodoroPhase: 0,
-  pomodoroState: null,
-  pomodoroEndTime: null,
-  pomodoroBreakDuration: null,
-  /** Set only for a Pro custom cycle. Null keeps the free 60 / 5 / 10 / 20 cycle. */
-  pomodoroCycle: null,
-  pomodoroSound: null,
   /** Hostnames restored from a Pro focus set. Empty for every free session. */
   allowedHosts: null,
   /** Sanitized Pro blocked-screen options, or null when the install is not entitled. */
@@ -128,9 +112,7 @@ async function loadState() {
     SCHEDULE_CURSOR_KEY,
   ]);
   state = { ...DEFAULT_STATE, ...result[STORAGE_KEY] };
-  if (state.lockedTabId && (!state.lockedTabIds || state.lockedTabIds.length === 0)) {
-    state.lockedTabIds = [state.lockedTabId];
-  }
+  collapseToCurrentTabLock();
   proSettings = TabLockProSettings.sanitize(result[PRO_SETTINGS_KEY]);
   licenseRecord = result[LICENSE_KEY] || null;
   statsRecord = TabLockStats.normalize(result[STATS_KEY]);
@@ -192,10 +174,39 @@ function proSnapshot() {
   };
 }
 
-function cycleForDisplay() {
-  if (state.mode === "pomodoro") return activeCycle();
-  if (isPro() && proSettings?.pomodoro?.useCustom) return proSettings.pomodoro.cycle;
-  return POMODORO_CYCLE;
+/** Older sessions may still carry extra allowed tabs or a Pomodoro. Keep only the current tab lock. */
+function collapseToCurrentTabLock() {
+  if (state.mode === "pomodoro") {
+    state.mode = state.lockedTabId && state.pomodoroState !== "break" ? "locked" : "off";
+  }
+  if (state.mode !== "locked") {
+    if (state.mode !== "off") state.mode = "off";
+  }
+  if (state.lockedTabId) {
+    state.lockedTabIds = [state.lockedTabId];
+    const records = Array.isArray(state.lockedTabRecords) ? state.lockedTabRecords : [];
+    const primary =
+      records.find((record) => record && record.id === state.lockedTabId) ||
+      records.find((record) => record && record.primary) ||
+      null;
+    state.lockedTabRecords = primary
+      ? [{
+          id: state.lockedTabId,
+          url: primary.url || "",
+          windowId: primary.windowId ?? state.lockedWindowId ?? null,
+          index: typeof primary.index === "number" ? primary.index : null,
+          primary: true,
+        }]
+      : state.lockedTabRecords;
+  }
+  state.allowedHosts = null;
+  state.wrongTabInterstitial = "none";
+  state.pomodoroPhase = 0;
+  state.pomodoroState = null;
+  state.pomodoroEndTime = null;
+  state.pomodoroBreakDuration = null;
+  state.pomodoroCycle = null;
+  state.pomodoroSound = null;
 }
 
 async function persistStats() {
@@ -272,16 +283,6 @@ async function proMutationDenial(message) {
     if (!ok) return { error: "Enter your protection password to change Pro settings.", code: "protection" };
   }
   return null;
-}
-
-function customPomodoroSelection() {
-  if (!isPro()) return { cycle: null, sound: null };
-  const sound =
-    proSettings?.pomodoro?.sound && proSettings.pomodoro.sound !== "none" ? proSettings.pomodoro.sound : null;
-  const cycle = proSettings?.pomodoro?.useCustom
-    ? proSettings.pomodoro.cycle.map((phase) => ({ focus: phase.focus, break: phase.break }))
-    : null;
-  return { cycle, sound };
 }
 
 async function persistProDisplayIfNeeded() {
@@ -383,26 +384,8 @@ async function runSchedule(now = Date.now()) {
   }
 }
 
-async function maybeAdmitAllowedHost(tabId, url) {
-  if (!isPro() || !isSessionActive()) return false;
-  const hosts = Array.isArray(state.allowedHosts) ? state.allowedHosts : [];
-  if (!hosts.length || getLockedTabIdSet().has(tabId)) return false;
-  const host = TabLockProSettings.hostFromUrl(url);
-  if (!host || !hosts.includes(host)) return false;
-  let tab = null;
-  try {
-    tab = await chrome.tabs.get(tabId);
-  } catch (_) {
-    return false;
-  }
-  const records = recordsFromState();
-  records.push(recordFromTab(tab, false));
-  applyLockedRecords(records);
-  queueDeferredWork(async () => {
-    await syncBlockStateForAllTabs();
-    await injectReminderForTab(tabId);
-  });
-  return true;
+async function maybeAdmitAllowedHost() {
+  return false;
 }
 
 async function maybeRedirectBlockedTab(tabId, epoch) {
@@ -418,38 +401,6 @@ async function maybeRedirectBlockedTab(tabId, epoch) {
   if (epoch !== sessionEpoch || !shouldBlockTab(tabId) || current === target) return;
   try {
     await chrome.tabs.update(tabId, { url: target });
-  } catch (_) {}
-}
-
-async function playPhaseSound(sound) {
-  const frequencies = TabLockProSettings.SOUND_PRESETS[sound];
-  if (!frequencies || !state.lockedTabId) return;
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId: state.lockedTabId },
-      func: (tones) => {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContext || !Array.isArray(tones)) return;
-        const ctx = new AudioContext();
-        const start = ctx.currentTime + 0.02;
-        tones.forEach((frequency, index) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = "sine";
-          osc.frequency.value = frequency;
-          const at = start + index * 0.18;
-          gain.gain.setValueAtTime(0.0001, at);
-          gain.gain.exponentialRampToValueAtTime(0.08, at + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(at);
-          osc.stop(at + 0.17);
-        });
-        window.setTimeout(() => ctx.close(), 1200);
-      },
-      args: [frequencies],
-    });
   } catch (_) {}
 }
 
@@ -590,11 +541,10 @@ async function saveState() {
   const disk = result[STORAGE_KEY] || {};
   const patch = Object.fromEntries(Object.entries(state).filter(([, v]) => v !== undefined));
   const merged = { ...disk, ...patch };
-  if (merged.lockedTabId && (!merged.lockedTabIds || merged.lockedTabIds.length === 0)) {
-    merged.lockedTabIds = [merged.lockedTabId];
-  }
-  await chrome.storage.local.set({ [STORAGE_KEY]: merged });
   state = { ...DEFAULT_STATE, ...merged };
+  collapseToCurrentTabLock();
+  if (state.lockedTabId) state.lockedTabIds = [state.lockedTabId];
+  await chrome.storage.local.set({ [STORAGE_KEY]: { ...state } });
 }
 
 async function sessionGet(key) {
@@ -642,14 +592,11 @@ async function clearLiveSession() {
 }
 
 function isTabLockActive() {
-  return (
-    (state.mode === "locked" || (state.mode === "pomodoro" && state.pomodoroState === "focus")) &&
-    state.lockedTabId
-  );
+  return state.mode === "locked" && state.lockedTabId;
 }
 
 function isSessionActive() {
-  return state.mode === "locked" || state.mode === "pomodoro";
+  return state.mode === "locked";
 }
 
 function shouldBlockTab(tabId) {
@@ -665,61 +612,6 @@ function shouldWarnOnLeaveDomain(tabId) {
       tabId &&
       getLockedTabIdSet().has(tabId)
   );
-}
-
-function isTimestamp(value) {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
-function activeCycle() {
-  const cycle = state.pomodoroCycle;
-  if (
-    Array.isArray(cycle) &&
-    cycle.length > 0 &&
-    cycle.every((phase) => phase && Number(phase.focus) > 0 && Number(phase.break) > 0)
-  ) {
-    return cycle;
-  }
-  return POMODORO_CYCLE;
-}
-
-function phaseAt(index) {
-  const cycle = activeCycle();
-  const normalized = typeof index === "number" && index >= 0 ? index % cycle.length : 0;
-  return cycle[normalized];
-}
-
-/**
- * Move a due Pomodoro forward from its stored deadline.
- * Adding each phase to the previous deadline keeps the clock from drifting
- * when an alarm fires late or the worker was suspended.
- */
-function completeDuePhases(now) {
-  let changed = false;
-  let guard = 0;
-  while (isTimestamp(state.pomodoroEndTime) && state.pomodoroEndTime <= now && guard < 2000) {
-    guard += 1;
-    changed = true;
-    if (state.pomodoroState === "break") {
-      const current = typeof state.pomodoroPhase === "number" ? state.pomodoroPhase : 0;
-      state.pomodoroPhase = (current + 1) % activeCycle().length;
-      const phase = phaseAt(state.pomodoroPhase);
-      state.pomodoroState = "focus";
-      state.pomodoroBreakDuration = phase.break;
-      state.pomodoroEndTime += phase.focus * 60 * 1000;
-    } else {
-      const phase = phaseAt(state.pomodoroPhase);
-      state.pomodoroState = "break";
-      state.pomodoroBreakDuration = null;
-      state.pomodoroEndTime += phase.break * 60 * 1000;
-    }
-  }
-  if (changed && guard >= 2000 && isTimestamp(state.pomodoroEndTime) && state.pomodoroEndTime <= now) {
-    const phase = phaseAt(state.pomodoroPhase);
-    const minutes = state.pomodoroState === "break" ? phase.break : phase.focus;
-    state.pomodoroEndTime = now + minutes * 60 * 1000;
-  }
-  return changed;
 }
 
 async function readAlarm(name) {
@@ -739,44 +631,8 @@ async function clearPomodoroAlarms() {
   ]);
 }
 
-/** Create the phase alarm at the stored deadline. Does not move that deadline. */
-async function armPomodoroAlarm() {
-  if (state.mode !== "pomodoro" || !isTimestamp(state.pomodoroEndTime)) return;
-  const alarmName = state.pomodoroState === "break" ? ALARM_BREAK : ALARM_FOCUS;
-  const otherName = alarmName === ALARM_FOCUS ? ALARM_BREAK : ALARM_FOCUS;
-  await chrome.alarms.clear(otherName);
-  const existing = await readAlarm(alarmName);
-  const scheduled = existing?.scheduledTime;
-  if (scheduled == null || Math.abs(scheduled - state.pomodoroEndTime) > 1000) {
-    await chrome.alarms.clear(alarmName);
-    await chrome.alarms.create(alarmName, { when: state.pomodoroEndTime });
-  }
-}
-
 async function ensurePomodoroArmed() {
-  if (state.mode !== "pomodoro") return false;
-  const now = Date.now();
-  let changed = false;
-  if (state.pomodoroState !== "focus" && state.pomodoroState !== "break") {
-    state.pomodoroState = "focus";
-    changed = true;
-  }
-  if (!isTimestamp(state.pomodoroEndTime)) {
-    const phase = phaseAt(state.pomodoroPhase);
-    const minutes = state.pomodoroState === "break" ? phase.break : phase.focus;
-    state.pomodoroEndTime = now + minutes * 60 * 1000;
-    state.pomodoroBreakDuration = state.pomodoroState === "focus" ? phase.break : null;
-    changed = true;
-  } else if (completeDuePhases(now)) {
-    changed = true;
-  }
-  if (changed) {
-    await saveState();
-    updateIcon();
-    queueDeferredWork(syncBlockStateForAllTabs);
-  }
-  await armPomodoroAlarm();
-  return changed;
+  return false;
 }
 
 function resolveLockedRecords(openTabs) {
@@ -975,10 +831,6 @@ function updateIcon() {
   chrome.action.setBadgeBackgroundColor({ color: "#e53935" });
 }
 
-function useBreathingRitualOnWrongTab() {
-  return state.wrongTabInterstitial === "breathing";
-}
-
 function focusLockedTab(lockedTabId, lockedWindowId, epoch) {
   if (!lockedTabId) return;
   if (epoch != null && epoch !== sessionEpoch) return;
@@ -995,48 +847,17 @@ async function beginRedirect(tabId, epoch) {
     tabId,
     lockedTabId: state.lockedTabId,
     lockedWindowId: state.lockedWindowId,
-    breathing: useBreathingRitualOnWrongTab(),
   };
   await noteSwitchAttempt();
   if (epoch !== sessionEpoch) return null;
-  if (!plan.breathing) focusLockedTab(plan.lockedTabId, plan.lockedWindowId, epoch);
+  focusLockedTab(plan.lockedTabId, plan.lockedWindowId, epoch);
   return plan;
 }
 
 function continueRedirect(plan) {
   if (!plan || plan.epoch !== sessionEpoch) return;
-  if (plan.breathing) {
-    showWrongTabFeedback(plan.tabId, plan.epoch);
-    return;
-  }
   maybeRedirectBlockedTab(plan.tabId, plan.epoch);
   queueDeferredWork(() => syncBlockStateForTab(plan.tabId));
-}
-
-/** Sync blocker on wrong tab; optionally inject the breathing ritual overlay. */
-async function showWrongTabFeedback(tabId, epoch) {
-  if (epoch != null && epoch !== sessionEpoch) return;
-  if (!useBreathingRitualOnWrongTab()) {
-    focusLockedTab(state.lockedTabId, state.lockedWindowId, epoch);
-    queueDeferredWork(() => syncBlockStateForTab(tabId));
-    return;
-  }
-  await syncBlockStateForTab(tabId);
-  if ((epoch != null && epoch !== sessionEpoch) || !shouldBlockTab(tabId)) return;
-  try {
-    await chrome.scripting.insertCSS({
-      target: { tabId },
-      files: ["content/overlay.css"],
-    });
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      files: ["shared/rituals.js", "content/overlay.js"],
-    });
-  } catch (e) {
-    // chrome:// or extension pages cannot show the overlay, so fall back to an immediate bounce.
-    if ((epoch != null && epoch !== sessionEpoch) || !shouldBlockTab(tabId)) return;
-    focusLockedTab(state.lockedTabId, state.lockedWindowId, epoch);
-  }
 }
 
 async function removeReminderFromTab(tabId) {
@@ -1055,24 +876,8 @@ async function removeReminderFromTab(tabId) {
   } catch (_) {}
 }
 
-async function removeBreathingOverlayFromTab(tabId) {
-  if (!tabId) return;
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      func: () => {
-        if (typeof window.__unswitchOverlayCleanup === "function") {
-          window.__unswitchOverlayCleanup();
-        }
-        const el = document.getElementById("unswitch-overlay");
-        if (el) el.remove();
-      },
-    });
-  } catch (_) {}
-}
-
 async function injectReminderForTab(tabId) {
-  if (!tabId || !String(state.taskText || "").trim()) return;
+  if (!tabId) return;
   if (!isTabLockActive() || !getLockedTabIdSet().has(tabId)) return;
   try {
     await chrome.scripting.insertCSS({
@@ -1087,9 +892,8 @@ async function injectReminderForTab(tabId) {
 }
 
 async function injectReminderForLockedTabs() {
-  if (!String(state.taskText || "").trim() || !state.lockedTabId) return;
-  const ids = getLockedTabIdsArray();
-  await Promise.all(ids.map((id) => injectReminderForTab(id)));
+  if (!state.lockedTabId) return;
+  await injectReminderForTab(state.lockedTabId);
 }
 
 async function disableLock() {
@@ -1102,12 +906,6 @@ async function disableLock() {
   state.lockedTabRecords = null;
   state.lockedWindowId = null;
   state.taskText = "";
-  state.pomodoroState = null;
-  state.pomodoroEndTime = null;
-  state.pomodoroBreakDuration = null;
-  state.pomodoroPhase = 0;
-  state.pomodoroCycle = null;
-  state.pomodoroSound = null;
   state.allowedHosts = null;
   await saveState();
   await clearLiveSession();
@@ -1128,12 +926,6 @@ async function enableLock(tab, taskText) {
   state.lockedWindowId = tab.windowId ?? null;
   state.lockedTabRecords = [recordFromTab(tab, true)];
   state.taskText = String(taskText || "").trim();
-  state.pomodoroState = null;
-  state.pomodoroEndTime = null;
-  state.pomodoroBreakDuration = null;
-  state.pomodoroPhase = 0;
-  state.pomodoroCycle = null;
-  state.pomodoroSound = null;
   state.allowedHosts = null;
   await saveState();
   await markLiveSession();
@@ -1200,7 +992,7 @@ async function handleTabRemoved(tabId) {
 async function handleTabCreated(tab) {
   if (!isTabLockActive()) return;
 
-  // New tabs should stay blocked unless the user explicitly adds them via Manage Tabs.
+  // Only the current tab stays unlocked. A newly opened tab is blocked and returned from.
   await syncBlockStateForTab(tab.id);
 }
 
@@ -1289,34 +1081,6 @@ async function handleAlarm(alarm) {
     queueDeferredWork(syncBlockStateForAllTabs);
     return;
   }
-  if (alarm?.name !== ALARM_FOCUS && alarm?.name !== ALARM_BREAK) return;
-  if (state.mode !== "pomodoro") return;
-  await healTabs();
-  if (state.mode !== "pomodoro") return;
-  const expected = state.pomodoroState === "break" ? ALARM_BREAK : ALARM_FOCUS;
-  if (alarm.name !== expected) return;
-
-  const now = Date.now();
-  // The alarm is the signal that this phase ended. If it arrives before the stored
-  // deadline (clock skew, or a test firing it early), start the next phase from now.
-  // If it arrives late, keep the original deadlines so later phases do not drift.
-  if (!isTimestamp(state.pomodoroEndTime) || state.pomodoroEndTime > now) {
-    state.pomodoroEndTime = now;
-  }
-  const phaseBefore = state.pomodoroState;
-  completeDuePhases(now);
-  const phaseChanged = phaseBefore !== state.pomodoroState;
-  await saveState();
-  await armPomodoroAlarm();
-  if (phaseChanged && state.pomodoroState === "break") await noteSessionPause();
-  if (phaseChanged && state.pomodoroState === "focus") await noteSessionFocus(false);
-  if (phaseChanged && state.pomodoroSound) await playPhaseSound(state.pomodoroSound);
-  updateIcon();
-  const resumedFocus = state.pomodoroState === "focus";
-  queueDeferredWork(async () => {
-    if (resumedFocus) await injectReminderForLockedTabs();
-    await syncBlockStateForAllTabs();
-  });
 }
 
 async function maintainPro() {
@@ -1343,7 +1107,6 @@ function wakeSession() {
 function requestEndsSession(message) {
   return (
     message?.action === "unlockLock" ||
-    message?.action === "lifeline" ||
     (message?.action === "toggleLock" && message?.intent === "unlock")
   );
 }
@@ -1397,10 +1160,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   runStateTask(async (scheduledEpoch) => {
     switch (message.action) {
       case "getState":
-        await ensurePomodoroArmed();
         await healTabs();
         updateIcon();
-        return { state, pomodoroCycle: cycleForDisplay(), pro: proSnapshot() };
+        return { state, pro: proSnapshot() };
 
       case "getProState":
         await hydrateProSettingsFromSync();
@@ -1422,16 +1184,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "getLeaveDomainWarningState": {
         const tabId = sender?.tab?.id;
         return { enabled: shouldWarnOnLeaveDomain(tabId) };
-      }
-
-      case "setWrongTabInterstitial": {
-        const v = message.value;
-        if (v !== "breathing" && v !== "none") {
-          return { error: "Invalid value" };
-        }
-        state.wrongTabInterstitial = v;
-        await saveState();
-        return { success: true };
       }
 
       case "setLeaveDomainWarning": {
@@ -1467,112 +1219,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return { locked: true, tabId: tab.id, tabTitle: tab.title || "" };
       }
 
-      case "startPomodoro": {
-        if (state.mode === "pomodoro") {
-          await ensurePomodoroArmed();
-          return {
-            success: true,
-            already: true,
-            tabId: state.lockedTabId,
-            phase: state.pomodoroPhase,
-            state: state.pomodoroState,
-            endTime: state.pomodoroEndTime,
-          };
-        }
-
-        const incomingTask = String(message.taskText || "").trim();
-        const startingFresh = state.mode !== "locked";
-        if (startingFresh) {
-          const tab = await resolveTargetTab(message);
-          if (!tab?.id) return { error: "No active tab" };
-          state.lockedTabId = tab.id;
-          state.lockedTabIds = [tab.id];
-          state.lockedWindowId = tab.windowId ?? null;
-          state.lockedTabRecords = [recordFromTab(tab, true)];
-          state.taskText = incomingTask;
-          state.allowedHosts = null;
-        } else if (incomingTask) {
-          state.taskText = incomingTask;
-        }
-
-        state.mode = "pomodoro";
-        state.pomodoroPhase = 0;
-        state.pomodoroState = "focus";
-        const custom = customPomodoroSelection();
-        state.pomodoroCycle = custom.cycle;
-        state.pomodoroSound = custom.sound;
-        const firstPhase = phaseAt(0);
-        state.pomodoroBreakDuration = firstPhase.break;
-        state.pomodoroEndTime = Date.now() + firstPhase.focus * 60 * 1000;
-        await saveState();
-        await markLiveSession();
-        await armPomodoroAlarm();
-        await armStrictIfNeeded();
-        await noteSessionFocus(startingFresh);
-        await persistProDisplayIfNeeded();
-        updateIcon();
-        queueDeferredWork(async () => {
-          await injectReminderForLockedTabs();
-          await syncBlockStateForAllTabs();
-        });
-        return {
-          success: true,
-          tabId: state.lockedTabId,
-          tabTitle: "",
-          phase: state.pomodoroPhase,
-          state: state.pomodoroState,
-          endTime: state.pomodoroEndTime,
-        };
-      }
-
-      case "lifeline": {
-        const denial = await endSessionDenial(message);
-        if (denial) return denial;
-        await disableLock();
-        return { success: true };
-      }
-
-      case "addTabToLock": {
-        if (!isSessionActive()) return { error: "No active lock session" };
-        const tabId = message.tabId;
-        if (!tabId) return { error: "No tab ID provided" };
-        const ids = getLockedTabIdsArray();
-        if (ids.includes(tabId)) return { error: "Tab already in locked set" };
-        let tab = null;
-        try {
-          tab = await chrome.tabs.get(tabId);
-        } catch (_) {}
-        const records = recordsFromState();
-        records.push(
-          tab
-            ? recordFromTab(tab, false)
-            : { id: tabId, url: "", windowId: null, primary: false }
-        );
-        applyLockedRecords(records);
-        await saveState();
-        await markLiveSession();
-        queueDeferredWork(async () => {
-          await syncBlockStateForAllTabs();
-          await injectReminderForTab(tabId);
-        });
-        return { success: true };
-      }
-
-      case "removeTabFromLock": {
-        if (!isSessionActive()) return { error: "No active lock session" };
-        const tabId = message.tabId;
-        if (!tabId) return { error: "No tab ID provided" };
-        if (tabId === state.lockedTabId) return { error: "Cannot remove primary locked tab" };
-        const ids = getLockedTabIdsArray();
-        if (!ids.includes(tabId)) return { error: "Tab not in locked set" };
-        applyLockedRecords(recordsFromState().filter((record) => record.id !== tabId));
-        await saveState();
-        queueDeferredWork(async () => {
-          await removeReminderFromTab(tabId);
-          await syncBlockStateForAllTabs();
-        });
-        return { success: true };
-      }
+      case "addTabToLock":
+      case "removeTabFromLock":
+      case "startPomodoro":
+        return { error: "Tab Lock only locks the current tab." };
 
       case "getLockedTabs": {
         await healTabs();
@@ -1617,39 +1267,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return tab
           ? { id: tab.id, title: tab.title || "Untitled" }
           : { error: "No active tab" };
-      }
-
-      case "focusLockedTabAfterBreathing": {
-        if (scheduledEpoch !== sessionEpoch) return { success: false };
-        await healTabs();
-        const fromTabId = sender?.tab?.id;
-        if (
-          scheduledEpoch !== sessionEpoch ||
-          !isTabLockActive() ||
-          !state.lockedTabId ||
-          !shouldBlockTab(fromTabId)
-        ) {
-          return { success: false };
-        }
-        const lockedTabId = state.lockedTabId;
-        const lockedWindowId = state.lockedWindowId;
-        try {
-          await chrome.tabs.update(lockedTabId, { active: true });
-          if (scheduledEpoch !== sessionEpoch || !shouldBlockTab(fromTabId)) {
-            return { success: false };
-          }
-          if (lockedWindowId != null) {
-            await chrome.windows.update(lockedWindowId, { focused: true });
-          }
-          if (fromTabId) {
-            await maybeRedirectBlockedTab(fromTabId, scheduledEpoch);
-            await removeBreathingOverlayFromTab(fromTabId);
-            await syncBlockStateForTab(fromTabId);
-          }
-        } catch (_) {
-          return { success: false };
-        }
-        return { success: true };
       }
 
       case "setProSettings": {
@@ -1734,23 +1351,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           if (!tab?.id) return { error: "No active tab" };
           await enableLock(tab, message.taskText || focusSet.name);
         }
-        state.allowedHosts = focusSet.hosts.slice();
-        const records = recordsFromState();
-        const tabs = await chrome.tabs.query({});
-        for (const tab of tabs) {
-          const host = TabLockProSettings.hostFromUrl(tabUrl(tab));
-          if (!host || !focusSet.hosts.includes(host) || records.some((record) => record.id === tab.id)) continue;
-          records.push(recordFromTab(tab, false));
-        }
-        if (!records.length) return { error: "No open tab matches that focus set." };
-        applyLockedRecords(records);
+        state.allowedHosts = null;
         await saveState();
         await markLiveSession();
         queueDeferredWork(async () => {
           await syncBlockStateForAllTabs();
           await injectReminderForLockedTabs();
         });
-        return { success: true, hosts: state.allowedHosts, pro: proSnapshot() };
+        return { success: true, hosts: focusSet.hosts.slice(), pro: proSnapshot() };
       }
 
       case "startCheckout": {

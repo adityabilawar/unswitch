@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Lock only the current tab. Allowed-tab groups and Manage Locked Tabs are removed.
+- Remove Pomodoro, including the timer, breaks, and Lifeline.
+- Keep task text optional. Locking works with an empty task.
+- Remove the breathing ritual. A locked tab shows that it is locked, and switching away returns immediately.
+
 ## 1.3.0
 
 - Added an optional Pro tier. Tab lock, allowed tabs, the 60-minute Pomodoro, the breathing pause, reminders, and Lifeline stay free.

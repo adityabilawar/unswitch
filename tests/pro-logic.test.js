@@ -7,8 +7,6 @@ const config = require("../shared/pro-config");
 const entitlement = require("../shared/entitlement");
 const settings = require("../shared/pro-settings");
 const stats = require("../shared/stats");
-const rituals = require("../shared/rituals");
-
 const root = path.join(__dirname, "..");
 
 test("prices stay config-driven at the approved amounts", () => {
@@ -168,13 +166,6 @@ test("password verifiers do not store the password", async () => {
   assert.equal(await settings.verifyPassword("wrong", protection), false);
 });
 
-test("pro breathing rituals keep the free 10 second pause as the default", () => {
-  assert.equal(rituals.resolve("classic").duration, 10000);
-  assert.equal(rituals.resolve("box").duration, 16000);
-  assert.equal(rituals.resolve("478").duration, 19000);
-  assert.equal(rituals.resolve("nope").id, "classic");
-});
-
 test("the extension runtime does not contain Stripe secrets", () => {
   const files = [
     "manifest.json",
@@ -187,7 +178,7 @@ test("the extension runtime does not contain Stripe secrets", () => {
     "shared/entitlement.js",
     "shared/pro-settings.js",
     "content/blocker.js",
-    "content/overlay.js",
+    "content/reminder.js",
   ];
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
   assert.deepEqual(manifest.permissions.sort(), ["alarms", "scripting", "storage", "tabs"]);

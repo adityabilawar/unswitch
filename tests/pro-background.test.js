@@ -22,7 +22,7 @@ function proHarness(extra = {}, state = {}) {
   });
 }
 
-test("free installs keep the 60 minute cycle even if custom settings are stored", async () => {
+test("free installs ignore stored custom timer settings and still lock", async () => {
   const h = createHarness({}, {
     storage: {
       "unswitch-pro-settings": {
@@ -34,43 +34,24 @@ test("free installs keep the 60 minute cycle even if custom settings are stored"
   const stateResponse = await h.message("getState");
   assert.equal(stateResponse.pro.entitled, false);
   assert.equal(stateResponse.pro.plans[1].amountCents, 1999);
-  await h.message("startPomodoro", { tabId: 1 });
-  const remaining = h.storage["unswitch-state"].pomodoroEndTime - Date.now();
-  assert.ok(remaining > 59 * 60 * 1000);
-  assert.equal(h.storage["unswitch-state"].pomodoroSound, null);
-  const lifeline = await h.message("lifeline");
-  assert.equal(lifeline.success, true);
+  await h.message("toggleLock", { intent: "lock", tabId: 1, taskText: "" });
+  assert.equal(h.storage["unswitch-state"].mode, "locked");
+  assert.equal((await h.message("unlockLock")).locked, false);
   assert.equal(h.storage["unswitch-state"].mode, "off");
 });
 
-test("Pro custom Pomodoro uses the saved cycle and plays its sound", async () => {
-  const h = proHarness({
-    "unswitch-pro-settings": {
-      pomodoro: { useCustom: true, cycle: [{ focus: 25, break: 3 }], sound: "chime" },
-    },
-  });
-  await h.message("startPomodoro", { tabId: 1, taskText: "Write" });
-  const remaining = h.storage["unswitch-state"].pomodoroEndTime - Date.now();
-  assert.ok(remaining > 24.5 * 60 * 1000 && remaining <= 25 * 60 * 1000);
-  assert.equal(h.storage["unswitch-state"].pomodoroBreakDuration, 3);
-  h.events.alarm.listener({ name: "pomodoro-focus" });
-  await h.flush();
-  assert.equal(h.storage["unswitch-state"].pomodoroState, "break");
-  assert.ok(h.scriptCalls.some((call) => Array.isArray(call.args) && call.args[0][0] === 523.25));
-});
-
-test("strict mode blocks Lifeline until the phrase is typed, and a closed focus tab still ends", async () => {
+test("strict mode blocks unlock until the phrase is typed, and a closed locked tab still ends", async () => {
   const h = proHarness({
     "unswitch-pro-settings": {
       strict: { mode: "phrase", phrase: "stay with it", durationMinutes: 50 },
     },
   });
   await h.message("toggleLock", { intent: "lock", tabId: 1 });
-  const blocked = await h.message("lifeline");
+  const blocked = await h.message("unlockLock");
   assert.equal(blocked.code, "strict");
   assert.equal(h.storage["unswitch-state"].mode, "locked");
-  const allowed = await h.message("lifeline", { challenge: "stay with it" });
-  assert.equal(allowed.success, true);
+  const allowed = await h.message("unlockLock", { challenge: "stay with it" });
+  assert.equal(allowed.locked, false);
 
   const timed = proHarness({
     "unswitch-pro-settings": { strict: { mode: "timed", durationMinutes: 50, phrase: "" } },
@@ -82,6 +63,7 @@ test("strict mode blocks Lifeline until the phrase is typed, and a closed focus 
     lockedWindowId: 10,
     lockedTabRecords: [{ id: 1, url: "https://focus.example/", windowId: 10, primary: true }],
   });
+  timed.session["unswitch-live-session"] = { ids: [1], at: Date.now() };
   assert.equal((await timed.message("unlockLock")).code, "strict");
   timed.tabs.delete(1);
   timed.events.removed.listener(1);
@@ -100,20 +82,20 @@ test("protection requires the password to unlock and settings cannot replace the
   assert.equal((await h.message("unlockLock", { password: "secret-pass" })).locked, false);
 
   const saved = await h.message("setProSettings", {
-    patch: { protection: { enabled: false, hash: "", salt: "" }, pomodoro: { sound: "bell" } },
+    patch: { protection: { enabled: false, hash: "", salt: "" }, blockedScreen: { quote: "Stay" } },
   });
   assert.equal(saved.code, "protection");
   const changed = await h.message("setProSettings", {
     password: "secret-pass",
-    patch: { pomodoro: { sound: "bell" } },
+    patch: { blockedScreen: { quote: "Stay" } },
   });
   assert.equal(changed.success, true);
-  assert.equal(h.storage["unswitch-pro-settings"].pomodoro.sound, "bell");
+  assert.equal(h.storage["unswitch-pro-settings"].blockedScreen.quote, "Stay");
   assert.equal(h.storage["unswitch-pro-settings"].protection.hash, protection.hash);
-  assert.equal(h.syncStorage["unswitch-pro-settings"].pomodoro.sound, "bell");
+  assert.equal(h.syncStorage["unswitch-pro-settings"].blockedScreen.quote, "Stay");
 });
 
-test("a focus set restores matching sites and a schedule locks the active tab once", async () => {
+test("a focus set does not add other tabs, and a schedule locks the active tab once", async () => {
   const h = proHarness();
   await h.message("toggleLock", { intent: "lock", tabId: 1 });
   const saved = await h.message("saveFocusSet", { name: "Writing" });
@@ -122,8 +104,8 @@ test("a focus set restores matching sites and a schedule locks the active tab on
   h.tabs.set(4, { id: 4, windowId: 10, title: "Notes", url: "https://www.focus.example/docs", active: false, index: 3 });
   const restored = await h.message("restoreFocusSet", { id: saved.set.id, tabId: 1 });
   assert.equal(restored.success, true);
-  assert.equal(h.storage["unswitch-state"].lockedTabIds.includes(4), true);
-  assert.equal(h.storage["unswitch-state"].allowedHosts.join(","), "focus.example");
+  assert.deepEqual(h.storage["unswitch-state"].lockedTabIds, [1]);
+  assert.equal(h.storage["unswitch-state"].mode, "locked");
 
   const start = new Date();
   const hhmm = `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`;

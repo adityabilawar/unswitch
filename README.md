@@ -1,6 +1,6 @@
 # Tab Lock – Focus Mode
 
-A Chrome extension that keeps you on your focus tab. Two modes: instant tab lock and a Pomodoro-style focus timer with escalating breaks.
+A Chrome extension that locks the current tab and returns to it if you switch away.
 
 **Version:** 1.3.0 (see `manifest.json`)
 
@@ -8,32 +8,23 @@ A Chrome extension that keeps you on your focus tab. Two modes: instant tab lock
 
 ### Tab Lock (toggle)
 
-- Click the extension icon and choose **Lock Tab** to lock yourself to the current tab.
-- Optionally enter a task before locking. It appears as a draggable reminder on every tab in your allowed set (drag to reposition, double-click to reset to top center).
-- If you switch to another tab, Tab Lock returns you to the focus tab. In the popup, under **Blocked tab**, choose **Breathing ritual (10s)** for a guided inhale/exhale pause, or **Return immediately**.
-- Opening a new tab while locked does not add it to the allowed set. It stays blocked until you explicitly add it from **Manage tabs** in the popup.
-- Optional **Leave-site warning**: when enabled, links from an allowed tab to a different hostname ask for confirmation (same-site and subdomain navigation is not interrupted).
+- Click the extension icon and choose **Lock Tab** to lock the current tab. A task is optional, and locking works when the task field is empty.
+- While locked, the tab shows **This tab is locked**. An entered task appears under that indication and in the popup.
+- If you switch to another tab, Tab Lock returns you to the locked tab immediately.
+- Opening a new tab while locked does not unlock browsing. The new tab stays outside the lock, and switching to it returns you to the locked tab.
+- Optional **Leave-site warning**: when enabled, links from the locked tab to a different hostname ask for confirmation (same-site and subdomain navigation is not interrupted).
 - Click **Unlock Tab** to disable the lock.
-- The toolbar icon switches between locked and unlocked artwork; the badge shows **ON** when a focus lock is active.
-
-### Pomodoro focus
-
-- **Start Pomodoro** begins a focus cycle (the optional task reminder works here too):
-  - 60 min focus → 5 min break → 60 min focus → 10 min break → 60 min focus → 20 min break → (repeats)
-- During focus phases, tab lock behaves like **Lock Tab**.
-- During breaks you can browse freely.
-- **Lifeline**: hold for 5 seconds to cancel the Pomodoro session and unlock.
+- The toolbar icon switches between locked and unlocked artwork; the badge shows **ON** when a lock is active.
 
 ### Pro (optional)
 
-Every feature above stays free. Pro is off until this install has an active license from the test-mode server in `server/`. Prices live in `shared/pro-config.js`: **$2.99/month**, **$19.99/year with a 7-day trial**, and **$29.99 lifetime**.
+Locking the current tab stays free. Pro is off until this install has an active license from the test-mode server in `server/`. Prices live in `shared/pro-config.js`: **$2.99/month**, **$19.99/year with a 7-day trial**, and **$29.99 lifetime**.
 
-- **Custom Pomodoro.** Your own focus and break lengths, up to 12 phases, plus a chime, bell, or ding when a phase changes.
-- **Strict mode.** Lifeline and unlock wait until a timer ends, or until you type a challenge phrase. Closing the focus tab still ends the session, because Chrome does not give an extension a way to stop that.
+- **Strict mode.** Unlock waits until a timer ends, or until you type a challenge phrase. Closing the locked tab still ends the session, because Chrome does not give an extension a way to stop that.
 - **Scheduled auto-lock.** Pick days and a start time. The browser checks about once a minute and locks the active tab if that check falls within five minutes after the start. An optional end time can unlock. An open session is left alone.
-- **Focus sets.** Name the sites in the current allowed tabs and restore that set in one click.
+- **Focus sets.** Save the site of the locked tab. Restoring a set locks the current tab and does not add other tabs.
 - **Stats.** Streak, locked time, sessions, and switch attempts stay on this device. Export JSON or CSV from the Pro page.
-- **Blocked screen.** An optional quote, https image, https redirect, and a box or 4-7-8 breathing ritual. The free 10-second ritual is unchanged.
+- **Blocked screen.** An optional quote, https image, and https redirect.
 - **Protection and sync.** A password is required to unlock, use Lifeline, or change Pro settings. Only a PBKDF2 verifier is stored. Pro settings sync with `chrome.storage.sync`. Stats and the license cache stay local. Chrome cannot block uninstall; with protection on, removing the extension opens an explanation page that does not record the visit.
 
 The popup lists the three plans. **Pro settings and license** opens the full page.
@@ -50,37 +41,35 @@ The popup lists the three plans. **Pro settings and license** opens the full pag
 
 1. Go to the tab you want to focus in (document, IDE, study page, and so on).
 2. Click the Tab Lock icon in the Chrome toolbar.
-3. Choose **Lock Tab** for an immediate lock, or **Start Pomodoro** for structured focus and break periods.
+3. Choose **Lock Tab**. Leave the task empty, or enter one if you want it shown while the tab is locked.
 
 ## Requirements
 
 - Chrome 88 or later (Manifest V3)
 - **Permissions:** `tabs`, `scripting`, `alarms`, `storage` (unchanged; `storage` already covers `chrome.storage.sync`)
-- **Host permissions:** `<all_urls>` (needed to inject the blocker, overlay, and reminder on ordinary web pages)
+- **Host permissions:** `<all_urls>` (needed to inject the blocker and locked-tab indication on ordinary web pages)
 
 ## Project structure
 
 ```
 unswitch/
   manifest.json          # Extension manifest (Manifest V3)
-  background.js          # Service worker: lock state, Pomodoro alarms, tab/window handlers
+  background.js          # Service worker: current-tab lock state and tab/window handlers
   popup/
     popup.html           # Toolbar popup UI
     popup.css
     popup.js
   content/
-    blocker.js           # Full-screen blocker on tabs outside the allowed set (content script)
+    blocker.js           # Full-screen blocker on tabs other than the locked tab (content script)
     blocker.css
-    overlay.js           # 10-second breathing ritual shown before the locked screen
-    overlay.css
-    leave-domain.js      # Confirm before leaving the current site from an allowed tab while locked
-    reminder.js          # Draggable task banner on allowed tabs
+    leave-domain.js      # Confirm before leaving the current site from the locked tab while locked
+    reminder.js          # Locked-tab indication, plus the optional task text
     reminder.css
   blocked/
     blocked.html         # Fallback blocked page
     blocked.css
   pro/                   # Pro settings page opened from the popup
-  shared/                # Prices, entitlement checks, settings, stats, rituals
+  shared/                # Prices, entitlement checks, settings, and stats
   server/                # Test-mode license server (no Stripe secret keys in the extension)
   api/                   # Vercel routes that call the same server handlers
   icons/                 # Locked / unlocked toolbar icons (16, 32, 48, 128 px)
@@ -149,7 +138,7 @@ Stripe is the record of the license. The webhook writes install id, plan, and st
 2. Pay on the Stripe test checkout page with card `4242 4242 4242 4242`, any future expiry, and any CVC. Use any email.
 3. The success page shows a license key. It is a signed pointer to the Stripe test customer, not a card number.
 4. Paste that key into the popup and choose **Activate**, or choose **Refresh license**. The install id from this browser is also stored on the customer, so refresh can find the purchase without the key.
-5. The badge switches to Pro. Custom timers, strict mode, the schedule, focus sets, stats, the blocked screen, and protection then work. Free behavior is unchanged on an install with no license.
+5. The badge switches to Pro. Strict mode, the schedule, focus sets, stats, the blocked screen, and protection then work. Free behavior is unchanged on an install with no license.
 
 `npm run check` does not call Stripe. It syntax-checks the extension and server, then runs the same handlers against stand-in Stripe responses.
 
@@ -179,21 +168,16 @@ A cached license is rechecked about every 6 hours and keeps working offline for 
 
 ## Manual testing checklist
 
-- [ ] **Tab lock toggle**: Lock → switch to another tab → see 10-second breathing ritual → see locked screen.
+- [ ] **Tab lock toggle**: Lock with an empty task → the tab shows that it is locked → switch to another tab → return to the locked tab.
 - [ ] **Unlock**: Unlock from popup → switch tabs freely.
 - [ ] **Icon / badge**: Icon reflects lock state; badge shows **ON** when locked.
-- [ ] **Locked tab closed**: Closing the primary locked tab disables the lock.
-- [ ] **Leave-site warning**: On an allowed tab while locked, click an external link → confirm dialog; cancel stays on page.
-- [ ] **Pomodoro start**: Start Pomodoro → tab locks, countdown visible in popup as expected.
-- [ ] **Pomodoro focus → break**: After focus duration → break phase, free browsing.
-- [ ] **Pomodoro break → focus**: After break → focus phase, lock active again.
-- [ ] **Pomodoro cycle**: Break lengths follow 5 → 10 → 20 minutes across cycles.
-- [ ] **Lifeline**: Hold Lifeline 5 s → session ends, tabs unlock.
-- [ ] **Cross-window**: Lock in window A → focus window B with a non-allowed tab → forced back to locked tab.
-- [ ] **Free without a license**: Custom Pomodoro settings, strict mode, and a schedule do nothing. The cycle stays 60 / 5 / 10 / 20 and Lifeline still unlocks.
+- [ ] **Locked tab closed**: Closing the locked tab disables the lock.
+- [ ] **Leave-site warning**: On the locked tab, click an external link → confirm dialog; cancel stays on page.
+- [ ] **Cross-window**: Lock in window A → focus window B with another tab → forced back to the locked tab.
+- [ ] **Free without a license**: Strict mode and a schedule do nothing without a license.
 - [ ] **Pro checkout**: Test card purchase → paste the license key → Pro badge. Wrong key shows an error and does not unlock Pro features.
-- [ ] **Strict mode**: Phrase or timer blocks Lifeline. Closing the focus tab still ends the session.
-- [ ] **Focus set**: Save the locked sites, unlock, restore, and confirm those sites are allowed again.
+- [ ] **Strict mode**: Phrase or timer blocks unlock. Closing the locked tab still ends the session.
+- [ ] **Focus set**: Save the locked tab site, unlock, and restore. Other tabs stay outside the lock.
 
 ## License
 

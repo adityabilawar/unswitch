@@ -2,7 +2,6 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { createHarness } = require("./harness");
 
-
 test("instant return does not wait for unresponsive content scripts", async () => {
   const h = createHarness({}, { stallTabMessages: true });
   await h.message("toggleLock");
@@ -11,38 +10,60 @@ test("instant return does not wait for unresponsive content scripts", async () =
   assert.ok(h.tabUpdates.some(({ tabId, changes }) => tabId === 1 && changes.active));
 });
 
-test("instant return respects allowed tabs and stops after unlock", async () => {
+test("switching away returns to the locked tab and stops after unlock", async () => {
   const h = createHarness();
-  await h.message("toggleLock");
-  await h.message("addTabToLock", { tabId: 2 });
+  await h.message("toggleLock", { intent: "lock", tabId: 1 });
   h.events.activated.listener({ tabId: 2, windowId: 10 });
   await h.flush();
-  assert.equal(h.tabUpdates.length, 0);
+  assert.ok(h.tabUpdates.some(({ tabId, changes }) => tabId === 1 && changes.active));
+  assert.equal((await h.message("getTabBlockState", {}, { tab: { id: 2 } })).blocked, true);
+  assert.equal((await h.message("getTabBlockState", {}, { tab: { id: 1 } })).blocked, false);
+
   await h.message("unlockLock");
+  h.tabUpdates.length = 0;
   h.events.activated.listener({ tabId: 2, windowId: 10 });
   await h.flush();
   assert.equal(h.tabUpdates.length, 0);
+  assert.equal((await h.message("getTabBlockState", {}, { tab: { id: 2 } })).blocked, false);
 });
 
 test("starts a lock without requiring task text", async () => {
   const h = createHarness();
-  const response = await h.message("toggleLock", { taskText: "" });
+  const response = await h.message("toggleLock", { taskText: "", intent: "lock", tabId: 1 });
   assert.equal(response.locked, true);
   assert.equal(h.storage["unswitch-state"].mode, "locked");
   assert.equal(h.storage["unswitch-state"].taskText, "");
+  assert.deepEqual(h.storage["unswitch-state"].lockedTabIds, [1]);
 });
 
-test("unlock is idempotent and clears all Pomodoro state", async () => {
+test("a lock keeps an optional task when one is entered", async () => {
   const h = createHarness();
-  await h.message("startPomodoro");
+  await h.message("toggleLock", { taskText: "  Write the report  ", intent: "lock", tabId: 1 });
+  assert.equal(h.storage["unswitch-state"].taskText, "Write the report");
+});
+
+test("locking shows the locked-tab indication even with an empty task", async () => {
+  const h = createHarness();
+  await h.message("toggleLock", { taskText: "", intent: "lock", tabId: 1 });
+  await h.flush();
+  assert.ok(
+    h.scriptCalls.some(
+      (call) => call.target?.tabId === 1 && Array.isArray(call.files) && call.files.includes("content/reminder.js")
+    )
+  );
+});
+
+test("unlock is idempotent and clears the lock", async () => {
+  const h = createHarness();
+  await h.message("toggleLock", { intent: "lock", tabId: 1 });
   await h.message("unlockLock");
   await h.message("unlockLock");
   const state = h.storage["unswitch-state"];
   assert.equal(state.mode, "off");
   assert.equal(state.lockedTabId, null);
   assert.equal(state.pomodoroState, null);
-  assert.equal(state.pomodoroEndTime, null);
-  assert.equal(h.alarms.size, 0);
+  assert.equal(h.alarms.has("pomodoro-focus"), false);
+  assert.equal(h.alarms.has("pomodoro-break"), false);
 });
 
 test("switching tabs after unlock cannot block or re-enable the session", async () => {
@@ -55,54 +76,64 @@ test("switching tabs after unlock cannot block or re-enable the session", async 
   assert.equal((await h.message("getState")).state.mode, "off");
 });
 
-test("the first Pomodoro break is 5 minutes, then advances the cycle", async () => {
+test("Pomodoro and extra locked tabs are not available", async () => {
   const h = createHarness();
-  await h.message("startPomodoro", { taskText: "Write" });
-
-  h.events.alarm.listener({ name: "pomodoro-focus" });
+  await h.message("toggleLock", { intent: "lock", tabId: 1 });
+  assert.equal((await h.message("startPomodoro", { tabId: 1 })).error, "Tab Lock only locks the current tab.");
+  assert.equal((await h.message("addTabToLock", { tabId: 2 })).error, "Tab Lock only locks the current tab.");
+  assert.deepEqual(h.storage["unswitch-state"].lockedTabIds, [1]);
+  assert.equal(h.storage["unswitch-state"].mode, "locked");
+  h.events.activated.listener({ tabId: 2, windowId: 10 });
   await h.flush();
-  let state = h.storage["unswitch-state"];
-  assert.equal(state.pomodoroState, "break");
-  assert.equal(state.pomodoroPhase, 0);
-  assert.ok(state.pomodoroEndTime - Date.now() > 4.9 * 60_000);
-  assert.ok(state.pomodoroEndTime - Date.now() <= 5 * 60_000);
-
-  h.events.alarm.listener({ name: "pomodoro-break" });
-  await h.flush();
-  state = h.storage["unswitch-state"];
-  assert.equal(state.pomodoroState, "focus");
-  assert.equal(state.pomodoroPhase, 1);
-  assert.equal(state.pomodoroBreakDuration, 10);
+  assert.ok(h.tabUpdates.some(({ tabId, changes }) => tabId === 1 && changes.active));
+  assert.equal(
+    h.scriptCalls.some((call) => Array.isArray(call.files) && call.files.includes("content/overlay.js")),
+    false
+  );
 });
 
-test("an alarm wake loads persisted state before transitioning", async () => {
-  const now = Date.now();
+test("a saved breathing preference still returns immediately", async () => {
+  const h = createHarness();
+  await h.message("toggleLock", { intent: "lock", tabId: 1 });
+  h.storage["unswitch-state"].wrongTabInterstitial = "breathing";
+  h.tabUpdates.length = 0;
+  h.events.activated.listener({ tabId: 2, windowId: 10 });
+  await h.flush();
+  assert.ok(h.tabUpdates.some(({ tabId, changes }) => tabId === 1 && changes.active));
+  assert.equal(
+    h.scriptCalls.some((call) => Array.isArray(call.files) && call.files.includes("content/overlay.js")),
+    false
+  );
+});
+
+test("an old Pomodoro focus session becomes a current-tab lock", async () => {
   const h = createHarness({
     mode: "pomodoro",
     lockedTabId: 1,
-    lockedTabIds: [1],
+    lockedTabIds: [1, 2],
     lockedWindowId: 10,
-    pomodoroPhase: 0,
     pomodoroState: "focus",
-    pomodoroEndTime: now,
+    pomodoroEndTime: Date.now() + 60_000,
+    lockedTabRecords: [
+      { id: 1, url: "https://focus.example/", windowId: 10, primary: true },
+      { id: 2, url: "https://other.example/", windowId: 10, primary: false },
+    ],
   });
-
-  h.events.alarm.listener({ name: "pomodoro-focus" });
-  await h.flush();
-  assert.equal(h.storage["unswitch-state"].pomodoroState, "break");
-  assert.equal(h.storage["unswitch-state"].mode, "pomodoro");
+  h.session["unswitch-live-session"] = { ids: [1, 2], at: Date.now() };
+  const response = await h.message("getState");
+  assert.equal(response.state.mode, "locked");
+  assert.equal(response.state.lockedTabIds.join(","), "1");
+  assert.equal((await h.message("getTabBlockState", {}, { tab: { id: 2 } })).blocked, true);
 });
 
-test("closing the primary focus tab during a break ends the session", async () => {
+test("closing the locked tab ends the session", async () => {
   const h = createHarness({
-    mode: "pomodoro",
+    mode: "locked",
     lockedTabId: 1,
     lockedTabIds: [1],
     lockedWindowId: 10,
-    pomodoroPhase: 0,
-    pomodoroState: "break",
   });
-
+  h.session["unswitch-live-session"] = { ids: [1], at: Date.now() };
   h.tabs.delete(1);
   h.events.removed.listener(1);
   await h.flush();
@@ -110,28 +141,14 @@ test("closing the primary focus tab during a break ends the session", async () =
   assert.equal(h.storage["unswitch-state"].lockedTabId, null);
 });
 
-test("allowed tabs can be managed during a Pomodoro break", async () => {
-  const h = createHarness({
-    mode: "pomodoro",
-    lockedTabId: 1,
-    lockedTabIds: [1],
-    lockedWindowId: 10,
-    pomodoroPhase: 0,
-    pomodoroState: "break",
-  });
-
-  const response = await h.message("addTabToLock", { tabId: 2 });
-  assert.equal(response.success, true);
-  assert.deepEqual(h.storage["unswitch-state"].lockedTabIds, [1, 2]);
-});
-
-test("Chrome tab replacement preserves the primary focus tab", async () => {
+test("Chrome tab replacement preserves the locked tab", async () => {
   const h = createHarness({
     mode: "locked",
     lockedTabId: 1,
     lockedTabIds: [1],
     lockedWindowId: 10,
   });
+  h.session["unswitch-live-session"] = { ids: [1], at: Date.now() };
   h.tabs.set(3, { id: 3, windowId: 20, title: "Prerendered", active: true });
   h.tabs.delete(1);
 
@@ -184,95 +201,6 @@ test("lock uses the tab from the popup window", async () => {
   assert.equal(h.storage["unswitch-state"].lockedWindowId, 11);
 });
 
-test("starting Pomodoro twice does not move the deadline", async () => {
-  const h = createHarness();
-  await h.message("startPomodoro", { tabId: 1, taskText: "Write" });
-  const end = h.storage["unswitch-state"].pomodoroEndTime;
-  await new Promise((resolve) => setTimeout(resolve, 15));
-  const second = await h.message("startPomodoro", { tabId: 2, taskText: "Other" });
-  assert.equal(second.already, true);
-  assert.equal(h.storage["unswitch-state"].pomodoroEndTime, end);
-  assert.equal(h.storage["unswitch-state"].lockedTabId, 1);
-  assert.equal(h.storage["unswitch-state"].taskText, "Write");
-});
-
-test("starting Pomodoro from a plain lock keeps the allowed tabs", async () => {
-  const h = createHarness();
-  await h.message("toggleLock", { intent: "lock", tabId: 1, taskText: "Write" });
-  await h.message("addTabToLock", { tabId: 2 });
-  await h.message("startPomodoro", { tabId: 2, taskText: "" });
-  const state = h.storage["unswitch-state"];
-  assert.equal(state.mode, "pomodoro");
-  assert.equal(state.lockedTabId, 1);
-  assert.deepEqual(state.lockedTabIds, [1, 2]);
-  assert.equal(state.taskText, "Write");
-  assert.equal(h.alarms.get("pomodoro-focus").when, state.pomodoroEndTime);
-});
-
-test("a missing Pomodoro alarm is restored without moving the deadline", async () => {
-  const end = Date.now() + 30 * 60 * 1000;
-  const h = createHarness({
-    mode: "pomodoro",
-    lockedTabId: 1,
-    lockedTabIds: [1],
-    lockedWindowId: 10,
-    lockedTabRecords: [{ id: 1, url: "https://focus.example/", windowId: 10, primary: true }],
-    pomodoroPhase: 0,
-    pomodoroState: "focus",
-    pomodoroEndTime: end,
-    pomodoroBreakDuration: 5,
-  });
-
-  const response = await h.message("getState");
-  assert.equal(response.state.pomodoroEndTime, end);
-  assert.equal(response.state.pomodoroState, "focus");
-  assert.equal(h.alarms.get("pomodoro-focus").when, end);
-  assert.equal(h.alarms.has("pomodoro-break"), false);
-});
-
-test("overdue Pomodoro time catches up on the original schedule", async () => {
-  const end = Date.now() - 20 * 60 * 1000;
-  const h = createHarness({
-    mode: "pomodoro",
-    lockedTabId: 1,
-    lockedTabIds: [1],
-    lockedWindowId: 10,
-    lockedTabRecords: [{ id: 1, url: "https://focus.example/", windowId: 10, primary: true }],
-    pomodoroPhase: 0,
-    pomodoroState: "focus",
-    pomodoroEndTime: end,
-    pomodoroBreakDuration: 5,
-  });
-
-  const response = await h.message("getState");
-  assert.equal(response.state.pomodoroState, "focus");
-  assert.equal(response.state.pomodoroPhase, 1);
-  assert.equal(response.state.pomodoroBreakDuration, 10);
-  assert.equal(response.state.pomodoroEndTime, end + 5 * 60 * 1000 + 60 * 60 * 1000);
-  assert.equal(h.alarms.get("pomodoro-focus").when, response.state.pomodoroEndTime);
-});
-
-test("a late focus alarm keeps the original break deadline", async () => {
-  const end = Date.now() - 10_000;
-  const h = createHarness({
-    mode: "pomodoro",
-    lockedTabId: 1,
-    lockedTabIds: [1],
-    lockedWindowId: 10,
-    pomodoroPhase: 0,
-    pomodoroState: "focus",
-    pomodoroEndTime: end,
-    pomodoroBreakDuration: 5,
-  });
-
-  h.events.alarm.listener({ name: "pomodoro-focus" });
-  await h.flush();
-  const state = h.storage["unswitch-state"];
-  assert.equal(state.pomodoroState, "break");
-  assert.equal(state.pomodoroPhase, 0);
-  assert.equal(state.pomodoroEndTime, end + 5 * 60 * 1000);
-});
-
 test("an unlock requested before a tab switch is applied does not pull focus back", async () => {
   const h = createHarness();
   await h.message("toggleLock", { intent: "lock", tabId: 1 });
@@ -285,7 +213,7 @@ test("an unlock requested before a tab switch is applied does not pull focus bac
   assert.equal((await h.message("getTabBlockState", {}, { tab: { id: 2 } })).blocked, false);
 });
 
-test("focusing another window on an allowed tab does not bounce", async () => {
+test("a previously allowed extra tab is sent back to the locked tab", async () => {
   const h = createHarness();
   h.tabs.set(3, {
     id: 3,
@@ -299,10 +227,10 @@ test("focusing another window on an allowed tab does not bounce", async () => {
   h.tabUpdates.length = 0;
   h.events.focused.listener(11);
   await h.flush();
-  assert.equal(h.tabUpdates.length, 0);
+  assert.ok(h.tabUpdates.some(({ tabId, changes }) => tabId === 1 && changes.active));
 });
 
-test("a disallowed tab in another window is sent back to the focus tab", async () => {
+test("a disallowed tab in another window is sent back to the locked tab", async () => {
   const h = createHarness();
   h.tabs.set(3, {
     id: 3,
@@ -330,7 +258,7 @@ test("navigating the locked tab in the same browser session keeps the lock", asy
   assert.equal(response.state.lockedTabRecords[0].url, "https://focus.example/next");
 });
 
-test("a browser restart rebinds allowed tabs by URL across windows", async () => {
+test("a browser restart rebinds the locked tab by URL", async () => {
   const h = createHarness({
     mode: "locked",
     lockedTabId: 100,
@@ -361,43 +289,12 @@ test("a browser restart rebinds allowed tabs by URL across windows", async () =>
   const state = h.storage["unswitch-state"];
   assert.equal(state.mode, "locked");
   assert.equal(state.lockedTabId, 6);
-  assert.deepEqual(state.lockedTabIds, [6, 5]);
+  assert.deepEqual(state.lockedTabIds, [6]);
   assert.equal(state.lockedWindowId, 12);
 
-  const listed = await h.message("getLockedTabs");
-  assert.equal(listed.tabs.length, 2);
-  assert.equal(listed.tabs[0].id, 6);
-  assert.equal(listed.tabs[1].id, 5);
-  assert.equal(listed.tabs[0].isPrimary, true);
-
-  await h.message("lifeline");
+  await h.message("unlockLock");
   assert.equal(h.storage["unswitch-state"].mode, "off");
-  assert.equal(h.alarms.size, 0);
   assert.equal((await h.message("getTabBlockState", {}, { tab: { id: 2 } })).blocked, false);
-});
-
-test("a browser restart keeps a Pomodoro deadline while rebinding its tab", async () => {
-  const end = Date.now() + 25 * 60 * 1000;
-  const h = createHarness({
-    mode: "pomodoro",
-    lockedTabId: 50,
-    lockedTabIds: [50],
-    lockedWindowId: 3,
-    pomodoroPhase: 0,
-    pomodoroState: "focus",
-    pomodoroEndTime: end,
-    pomodoroBreakDuration: 5,
-    lockedTabRecords: [{ id: 50, url: "https://focus.example/", windowId: 3, primary: true }],
-  });
-
-  h.events.startup.listener();
-  await h.flush();
-  const state = h.storage["unswitch-state"];
-  assert.equal(state.mode, "pomodoro");
-  assert.equal(state.lockedTabId, 1);
-  assert.equal(state.pomodoroEndTime, end);
-  assert.equal(state.pomodoroState, "focus");
-  assert.equal(h.alarms.get("pomodoro-focus").when, end);
 });
 
 test("a browser restart drops a lock that no longer matches an open tab", async () => {
@@ -446,54 +343,12 @@ test("restart waits until restored tabs have targets before dropping a session",
   assert.equal((await h.message("getTabBlockState", {}, { tab: { id: 2 } })).blocked, true);
 });
 
-test("a partial restore does not drop an allowed tab that is not back yet", async () => {
+test("a restoring tab is matched by pendingUrl", async () => {
   const h = createHarness({
     mode: "locked",
     lockedTabId: 100,
-    lockedTabIds: [100, 101],
-    lockedWindowId: 1,
-    lockedTabRecords: [
-      { id: 100, url: "https://notes.example/a", windowId: 1, primary: true },
-      { id: 101, url: "https://docs.example/b", windowId: 2, primary: false },
-    ],
-  });
-  for (const tab of h.tabs.values()) tab.url = "";
-  h.tabs.set(6, {
-    id: 6,
-    windowId: 12,
-    title: "Notes",
-    url: "https://notes.example/a",
-    active: true,
-  });
-
-  await h.message("getState");
-  assert.equal(h.storage["unswitch-state"].mode, "locked");
-  assert.deepEqual(h.storage["unswitch-state"].lockedTabIds, [100, 101]);
-
-  h.tabs.set(5, {
-    id: 5,
-    windowId: 11,
-    title: "Docs",
-    url: "https://docs.example/b",
-    active: false,
-  });
-  h.events.alarm.listener({ name: "tab-lock-reconcile" });
-  await h.flush();
-  assert.deepEqual(h.storage["unswitch-state"].lockedTabIds, [6, 5]);
-  assert.equal(h.storage["unswitch-state"].lockedTabId, 6);
-});
-
-test("a restoring tab is matched by pendingUrl without clearing the Pomodoro", async () => {
-  const end = Date.now() + 40 * 60 * 1000;
-  const h = createHarness({
-    mode: "pomodoro",
-    lockedTabId: 100,
     lockedTabIds: [100],
     lockedWindowId: 1,
-    pomodoroPhase: 0,
-    pomodoroState: "focus",
-    pomodoroEndTime: end,
-    pomodoroBreakDuration: 5,
     lockedTabRecords: [{ id: 100, url: "https://focus.example/deep", windowId: 1, primary: true }],
   });
   h.tabs.set(7, {
@@ -508,10 +363,8 @@ test("a restoring tab is matched by pendingUrl without clearing the Pomodoro", a
   h.events.startup.listener();
   await h.flush();
   const state = h.storage["unswitch-state"];
-  assert.equal(state.mode, "pomodoro");
+  assert.equal(state.mode, "locked");
   assert.equal(state.lockedTabId, 7);
-  assert.equal(state.pomodoroEndTime, end);
-  assert.equal(h.alarms.get("pomodoro-focus").when, end);
 });
 
 test("an extension update keeps the open tab when its URL changed", async () => {
@@ -539,15 +392,16 @@ test("an extension update keeps the open tab when its URL changed", async () => 
   assert.equal(state.lockedTabRecords[0].url, "https://focus.example/now");
 });
 
-test("a breathing redirect queued before unlock does not pull focus back", async () => {
-  const h = createHarness();
-  await h.message("toggleLock", { intent: "lock", tabId: 1 });
-  h.tabUpdates.length = 0;
-  const pending = h.message("focusLockedTabAfterBreathing", {}, { tab: { id: 2 } });
-  await h.message("unlockLock");
-  const response = await pending;
-  await h.flush();
-  assert.equal(response.success, false);
-  assert.equal(h.tabUpdates.length, 0);
-  assert.equal(h.storage["unswitch-state"].mode, "off");
+test("removed features are gone from the popup", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const html = fs.readFileSync(path.join(__dirname, "../popup/popup.html"), "utf8");
+  const js = fs.readFileSync(path.join(__dirname, "../popup/popup.js"), "utf8");
+  assert.equal(html.includes("Pomodoro"), false);
+  assert.equal(html.includes("Breathing"), false);
+  assert.equal(html.includes("Manage Locked Tabs"), false);
+  assert.equal(js.includes("startPomodoro"), false);
+  assert.equal(js.includes("lifeline"), false);
+  assert.match(html, /Task \(optional\)/);
+  assert.match(html, /This tab is locked/);
 });
