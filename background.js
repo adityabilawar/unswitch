@@ -130,7 +130,13 @@ async function paintLockScreen(tabId) {
           blocker.setAttribute("role", "dialog");
           blocker.setAttribute("aria-modal", "true");
           blocker.innerHTML =
-            '<div class="unswitch-blocker-shell"><span class="unswitch-blocker-icon" aria-label="Locked">🔒</span></div>';
+            '<div class="unswitch-blocker-shell">' +
+            '<span class="unswitch-blocker-icon" aria-hidden="true">🔒</span>' +
+            '<div class="unswitch-blocker-badge">Locked</div>' +
+            '<h1 class="unswitch-blocker-title" id="unswitch-blocker-title">Tab Locked</h1>' +
+            '<p class="unswitch-blocker-copy">Return to your focus tab or unlock Tab Lock to keep browsing.</p>' +
+            '<div class="unswitch-blocker-task" hidden></div>' +
+            "</div>";
           root.appendChild(blocker);
         }
         blocker.classList.add("unswitch-blocker-active");
@@ -140,11 +146,64 @@ async function paintLockScreen(tabId) {
         blocker.style.background = "#000";
         blocker.style.display = "grid";
         blocker.style.placeItems = "center";
+        blocker.style.padding = "24px";
+        blocker.style.fontFamily =
+          'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        const shell = blocker.querySelector(".unswitch-blocker-shell");
+        if (shell) {
+          Object.assign(shell.style, {
+            width: "min(440px, 100%)",
+            textAlign: "center",
+            padding: "36px 32px 28px",
+            borderRadius: "22px",
+            background: "#16181f",
+            border: "1px solid rgba(255,255,255,0.08)",
+            color: "#f8fafc",
+          });
+        }
+        const title = blocker.querySelector(".unswitch-blocker-title");
+        if (title) {
+          Object.assign(title.style, {
+            margin: "0 0 10px",
+            color: "#f8fafc",
+            fontSize: "32px",
+            fontWeight: "700",
+          });
+        }
+        const copy = blocker.querySelector(".unswitch-blocker-copy");
+        if (copy) {
+          Object.assign(copy.style, {
+            margin: "0 auto",
+            maxWidth: "34ch",
+            color: "#a8b0bf",
+            fontSize: "14px",
+            lineHeight: "1.5",
+          });
+        }
+        const badge = blocker.querySelector(".unswitch-blocker-badge");
+        if (badge) {
+          Object.assign(badge.style, {
+            display: "inline-block",
+            padding: "5px 12px",
+            marginBottom: "14px",
+            borderRadius: "999px",
+            border: "1px solid rgba(255,255,255,0.14)",
+            background: "rgba(255,255,255,0.04)",
+            color: "#f1f5f9",
+            fontSize: "11px",
+            fontWeight: "700",
+            letterSpacing: "0.12em",
+            textTransform: "uppercase",
+          });
+        }
         const icon = blocker.querySelector(".unswitch-blocker-icon");
         if (icon) {
-          icon.style.fontSize = "72px";
-          icon.style.lineHeight = "1";
-          icon.style.color = "#fff";
+          Object.assign(icon.style, {
+            display: "inline-flex",
+            fontSize: "22px",
+            lineHeight: "1",
+            marginBottom: "14px",
+          });
         }
         root.classList.add("unswitch-blocked");
         document.body?.classList.add("unswitch-blocked");

@@ -470,12 +470,14 @@ test("donation actions are not available", async () => {
   assert.equal(h.storage["unswitch-donation-amount"], undefined);
 });
 
-test("the lock screen is a black page with a lock icon", () => {
+test("the lock screen shows Tab Locked with a lock icon", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const js = fs.readFileSync(path.join(__dirname, "../content/blocker.js"), "utf8");
   const css = fs.readFileSync(path.join(__dirname, "../content/blocker.css"), "utf8");
   assert.match(js, /🔒/);
+  assert.match(js, /Tab Locked/);
+  assert.match(js, /unswitch-blocker-badge/);
+  assert.match(js, /unswitch-blocker-task/);
   assert.match(css, /background: #000/);
-  assert.equal(js.includes("Tab Locked"), false);
 });

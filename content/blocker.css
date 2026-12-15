@@ -6,11 +6,14 @@
   display: none;
   pointer-events: auto;
   overflow: hidden;
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 #unswitch-blocker.unswitch-blocker-active {
   display: grid;
   place-items: center;
+  padding: 24px;
 }
 
 html.unswitch-blocked,
@@ -19,12 +22,85 @@ body.unswitch-blocked {
 }
 
 .unswitch-blocker-shell {
-  display: grid;
-  place-items: center;
+  width: min(440px, 100%);
+  text-align: center;
+  padding: 36px 32px 28px;
+  border-radius: 22px;
+  background: #16181f;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.55),
+    0 1px 0 rgba(255, 255, 255, 0.05) inset;
 }
 
 .unswitch-blocker-icon {
-  font-size: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 22px;
   line-height: 1;
-  color: #fff;
+}
+
+.unswitch-blocker-badge {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  margin: 0 auto 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.unswitch-blocker-title {
+  margin: 0 0 10px;
+  color: #f8fafc;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.unswitch-blocker-copy {
+  margin: 0 auto;
+  max-width: 34ch;
+  color: #a8b0bf;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.5;
+}
+
+.unswitch-blocker-task {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  margin: 22px auto 0;
+  padding: 11px 18px;
+  border-radius: 999px;
+  background: #232836;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e8edf7;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.unswitch-blocker-task[hidden] {
+  display: none !important;
 }

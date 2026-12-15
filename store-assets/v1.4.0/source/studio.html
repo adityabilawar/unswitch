@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tab Lock 1.4.0 Store Assets</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    body {
+      font-family: "Liberation Sans", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f8fafc;
+      -webkit-font-smoothing: antialiased;
+      background: #050508;
+    }
+    :root {
+      --blue: #60a5fa;
+      --violet: #818cf8;
+      --ink: #050508;
+      --surface: #101018;
+      --muted: #a8b0bf;
+      --line: rgba(255,255,255,.09);
+    }
+    .asset {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background:
+        radial-gradient(70% 90% at 82% 16%, rgba(59,130,246,.16), transparent 58%),
+        radial-gradient(50% 70% at 10% 100%, rgba(129,140,248,.12), transparent 62%),
+        linear-gradient(145deg, #080811 0%, #040407 66%, #090813 100%);
+    }
+    .noise {
+      position: absolute; inset: 0; opacity: .18; pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.08'/%3E%3C/svg%3E");
+      mix-blend-mode: screen;
+    }
+    .screen { display: flex; align-items: center; gap: 4.8vw; padding: 5.5vh 5.5vw; }
+    .copy { width: 36vw; position: relative; z-index: 3; }
+    .eyebrow {
+      display: flex; align-items: center; gap: 10px; color: #93c5fd;
+      font-size: 13px; font-weight: 750; letter-spacing: .15em; text-transform: uppercase; margin-bottom: 20px;
+    }
+    .eyebrow:before {
+      content: ""; width: 28px; height: 2px;
+      background: linear-gradient(90deg, var(--blue), var(--violet)); border-radius: 2px;
+    }
+    .headline {
+      font-size: clamp(42px, 4.3vw, 70px); line-height: .98; letter-spacing: -.055em;
+      margin: 0 0 22px; font-weight: 800; max-width: 560px;
+    }
+    .headline .grad {
+      background: linear-gradient(120deg, #fff 18%, #93c5fd 57%, #c4b5fd 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .sub { max-width: 480px; color: #aeb8ca; font-size: clamp(16px, 1.35vw, 21px); line-height: 1.55; margin: 0; }
+    .proof { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 28px; }
+    .proof span {
+      font-size: 13px; color: #cbd5e1; border: 1px solid rgba(255,255,255,.1);
+      background: rgba(255,255,255,.045); padding: 9px 12px; border-radius: 999px;
+    }
+
+    .browser {
+      position: relative; width: 54vw; height: 84vh; max-height: 690px;
+      border: 1px solid rgba(255,255,255,.13); border-radius: 22px; background: #0d0f16;
+      box-shadow: 0 40px 100px rgba(0,0,0,.58), 0 0 0 1px rgba(255,255,255,.03) inset;
+      overflow: hidden; z-index: 2;
+    }
+    .chrome {
+      height: 66px; background: #171923; border-bottom: 1px solid rgba(255,255,255,.08);
+      padding: 14px 17px; display: flex; align-items: center; gap: 14px;
+    }
+    .dots { display: flex; gap: 7px; }
+    .dots i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+    .dots i:nth-child(1) { background: #ff5f57; }
+    .dots i:nth-child(2) { background: #febc2e; }
+    .dots i:nth-child(3) { background: #28c840; }
+    .browser-tab {
+      height: 36px; min-width: 180px; border-radius: 10px 10px 5px 5px; background: #252836;
+      border: 1px solid rgba(255,255,255,.06); display: flex; align-items: center; gap: 9px;
+      padding: 0 13px; font-size: 12px; color: #d6dae4;
+    }
+    .browser-tab b { width: 8px; height: 8px; border-radius: 3px; background: var(--blue); box-shadow: 0 0 10px var(--blue); }
+    .address {
+      height: 34px; flex: 1; border-radius: 10px; background: #0e1017;
+      border: 1px solid rgba(255,255,255,.06); color: #6f7484; font-size: 11px;
+      display: flex; align-items: center; padding: 0 14px; gap: 8px;
+    }
+    .page {
+      position: absolute; left: 0; right: 0; top: 66px; bottom: 0;
+      padding: 48px 40px; background: radial-gradient(75% 90% at 15% 20%, rgba(96,165,250,.08), transparent 58%), #0a0c12;
+    }
+    .doc {
+      max-width: 58%; height: 100%; background: #10131b; border: 1px solid rgba(255,255,255,.07);
+      border-radius: 16px; padding: 28px;
+    }
+    .doc-label { display: inline-block; color: #93c5fd; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 18px; }
+    .doc h3 { font-size: 24px; letter-spacing: -.035em; margin: 0 0 20px; }
+    .rule { height: 8px; background: #202432; border-radius: 99px; margin: 12px 0; }
+    .rule:nth-child(2n) { width: 78%; }
+    .rule:nth-child(3n) { width: 61%; }
+
+    .popup {
+      position: absolute; z-index: 5; right: 24px; top: 88px; width: 340px;
+      padding: 20px 18px 22px;
+      background:
+        radial-gradient(120% 80% at 50% -30%, rgba(96,165,250,.12), transparent 55%),
+        radial-gradient(80% 50% at 100% 100%, rgba(74,222,128,.06), transparent 45%),
+        #08080c;
+      border: 1px solid rgba(255,255,255,.1); border-radius: 16px;
+      box-shadow: 0 28px 70px rgba(0,0,0,.66);
+    }
+    .pop-title { font-size: 20px; line-height: 1.2; font-weight: 740; letter-spacing: -.03em; }
+    .tagline { font-size: 11px; color: #6b6b7a; margin-top: 4px; }
+    .tab-info {
+      font-size: 12px; color: #a1a1b0; margin-top: 12px; padding: 8px 10px;
+      background: #101018; border: 1px solid rgba(255,255,255,.07); border-radius: 10px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .locked-banner {
+      margin-top: 10px; padding: 8px 10px; border-radius: 10px;
+      background: rgba(248,113,113,.2); border: 1px solid rgba(248,113,113,.35);
+      color: #fecaca; font-size: 12px; font-weight: 700; letter-spacing: .04em;
+      text-transform: uppercase; text-align: center;
+    }
+    .task {
+      margin-top: 10px; width: 100%; padding: 11px 13px; color: #ececf1;
+      background: #1a1a26; border: 1px solid rgba(255,255,255,.07); border-radius: 10px; font-size: 12px;
+    }
+    .task-live {
+      margin-top: 10px; padding: 9px 11px; background: #181822;
+      border: 1px solid rgba(255,255,255,.07); border-radius: 10px;
+    }
+    .task-live small {
+      display: block; color: #6b6b7a; font-size: 8px; font-weight: 700;
+      letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px;
+    }
+    .task-live span { font-size: 11px; color: #ececf1; }
+    .check { font-size: 12px; color: #9393a2; margin-top: 12px; }
+    .toggle {
+      margin-top: 12px; width: 100%; padding: 12px; border-radius: 11px;
+      background: linear-gradient(#24242e, #1c1c26); border: 1px solid rgba(255,255,255,.09);
+      text-align: center; color: #ececf1; font-size: 14px; font-weight: 650;
+    }
+    .toggle.locked {
+      background: linear-gradient(#dc2626, #b91c1c); border-color: rgba(248,113,113,.5);
+      color: white; box-shadow: 0 5px 18px rgba(220,38,38,.25);
+    }
+
+    .reminder {
+      position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 6;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      padding: 12px 22px; background: rgba(12,12,18,.88); color: #ececf1;
+      border-radius: 14px; border: 1px solid rgba(255,255,255,.08);
+      box-shadow: 0 8px 32px rgba(0,0,0,.45);
+    }
+    .reminder-label {
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .08em; color: #6b7280;
+    }
+    .reminder-text { font-weight: 600; text-align: center; font-size: 13px; line-height: 1.35; }
+
+    .lock-overlay {
+      position: absolute; inset: 66px 0 0; display: grid; place-items: center;
+      background: #000; z-index: 4; padding: 24px;
+    }
+    .lock-card {
+      width: min(440px, 86%); text-align: center; padding: 36px 32px 28px;
+      border-radius: 22px; background: #16181f; border: 1px solid rgba(255,255,255,.08);
+      box-shadow: 0 28px 80px rgba(0,0,0,.55), 0 1px 0 rgba(255,255,255,.05) inset;
+    }
+    .lock-icon {
+      display: flex; align-items: center; justify-content: center;
+      width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 14px;
+      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+      font-size: 22px; line-height: 1;
+    }
+    .lock-badge {
+      display: flex; width: fit-content; align-items: center; justify-content: center;
+      padding: 5px 12px; margin: 0 auto 14px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04);
+      color: #f1f5f9; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+    }
+    .lock-title {
+      margin: 0 0 10px; color: #f8fafc; font-size: 32px; font-weight: 700;
+      letter-spacing: -.04em; line-height: 1.1;
+    }
+    .lock-copy {
+      margin: 0 auto; max-width: 34ch; color: #a8b0bf; font-size: 14px; line-height: 1.5;
+    }
+    .lock-task {
+      display: flex; width: fit-content; max-width: 100%; align-items: center; justify-content: center;
+      margin: 22px auto 0; padding: 11px 18px; border-radius: 999px;
+      background: #232836; border: 1px solid rgba(255,255,255,.08);
+      color: #e8edf7; font-size: 13px; font-weight: 600; line-height: 1.35;
+    }
+
+    .tile { display: flex; align-items: center; }
+    .tile-inner { display: flex; align-items: center; gap: 7.5%; width: 100%; padding: 8.5%; }
+    .tile-icon { width: 29%; filter: drop-shadow(0 20px 35px rgba(37,99,235,.27)); }
+    .tile-copy { flex: 1; }
+    .tile-name { font-size: clamp(28px, 8vw, 48px); font-weight: 820; letter-spacing: -.055em; line-height: 1; }
+    .tile-tag { color: #c7d2fe; font-size: clamp(12px, 3.7vw, 20px); margin-top: 8px; font-weight: 520; }
+    .marquee .tile-inner { padding: 5.5% 7%; gap: 5%; }
+    .marquee .tile-icon { width: 18%; }
+    .marquee .tile-name { font-size: 72px; }
+    .marquee .tile-tag { font-size: 27px; }
+    .mini-window {
+      margin-left: auto; width: 38%; height: 72%; border-radius: 18px; background: #10131b;
+      border: 1px solid rgba(255,255,255,.12); box-shadow: 0 25px 70px rgba(0,0,0,.5);
+      overflow: hidden; transform: rotate(-1deg);
+    }
+    .mini-top { height: 18%; background: #1b1e28; border-bottom: 1px solid rgba(255,255,255,.07); padding: 5%; }
+    .mini-top:before { content: ""; display: block; width: 38%; height: 7px; border-radius: 5px; background: #35394a; }
+    .mini-body { height: 82%; display: grid; place-items: center; background: #000; }
+    .mini-focus {
+      width: 78%; padding: 8% 5%; border: 1px solid rgba(255,255,255,.09); border-radius: 14px;
+      text-align: center; background: #16181f;
+    }
+    .mini-focus .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14);
+      font-size: 9px; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 8px;
+    }
+    .mini-focus b { display: block; font-size: 15px; }
+    .mini-focus i {
+      display: block; margin: 12px auto 0; width: 86%; padding: 7px 8px; border-radius: 999px;
+      background: #232836; border: 1px solid rgba(255,255,255,.08); font-style: normal; font-size: 10px; color: #e8edf7;
+    }
+
+    .icon-asset {
+      display: grid; place-items: center;
+      background:
+        radial-gradient(circle at 50% 48%, rgba(59,130,246,.24), transparent 36%),
+        radial-gradient(circle at 72% 72%, rgba(129,140,248,.15), transparent 42%),
+        linear-gradient(145deg, #111225, #050508 58%);
+    }
+    .icon-asset svg { width: 78%; height: 78%; filter: drop-shadow(0 12px 22px rgba(37,99,235,.2)); }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const params = new URLSearchParams(location.search);
+const asset = params.get("asset") || "screen1";
+
+const lockedMark = `<svg viewBox="0 0 512 512" aria-hidden="true">
+  <defs>
+    <linearGradient id="locked-bg" x1="80" y1="40" x2="440" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1a1d28"/><stop offset="1" stop-color="#0b0c12"/>
+    </linearGradient>
+    <linearGradient id="locked-glow" x1="256" y1="180" x2="256" y2="420" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#60a5fa" stop-opacity="0.28"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="28" y="28" width="456" height="456" rx="118" fill="url(#locked-bg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="118" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="3"/>
+  <circle cx="256" cy="300" r="110" fill="url(#locked-glow)"/>
+  <path d="M138 198v-18c0-26 21-47 47-47h142c26 0 47 21 47 47v150c0 26-21 47-47 47H185c-26 0-47-21-47-47V198Z" fill="none" stroke="#f8fafc" stroke-width="22" stroke-linejoin="round"/>
+  <path d="M138 198h236M170 198l12-28c3-7 9-12 17-12h58c8 0 14 5 17 12l12 28" fill="none" stroke="#f8fafc" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="214" y="268" width="84" height="68" rx="14" fill="#f8fafc"/>
+  <path d="M232 268v-22c0-13 11-24 24-24s24 11 24 24v22" fill="none" stroke="#f8fafc" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="256" cy="300" r="8" fill="#111827"/>
+  <rect x="252" y="300" width="8" height="18" rx="4" fill="#111827"/>
+</svg>`;
+
+const unlockedMark = `<svg viewBox="0 0 512 512" aria-hidden="true">
+  <defs>
+    <linearGradient id="unlocked-bg" x1="80" y1="40" x2="440" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1d2436"/><stop offset="1" stop-color="#0c1018"/>
+    </linearGradient>
+    <linearGradient id="unlocked-glow" x1="256" y1="160" x2="256" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#60a5fa" stop-opacity="0.32"/><stop offset="1" stop-color="#818cf8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="28" y="28" width="456" height="456" rx="118" fill="url(#unlocked-bg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="118" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="3"/>
+  <circle cx="256" cy="296" r="118" fill="url(#unlocked-glow)"/>
+  <path d="M138 198v-18c0-26 21-47 47-47h142c26 0 47 21 47 47v150c0 26-21 47-47 47H185c-26 0-47-21-47-47V198Z" fill="none" stroke="#f8fafc" stroke-width="22" stroke-linejoin="round"/>
+  <path d="M138 198h236M170 198l12-28c3-7 9-12 17-12h58c8 0 14 5 17 12l12 28" fill="none" stroke="#f8fafc" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="214" y="276" width="84" height="68" rx="14" fill="#f8fafc"/>
+  <path d="M232 276v-28c0-13 11-24 24-24 10 0 19 6 22 15" fill="none" stroke="#f8fafc" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="256" cy="308" r="8" fill="#2563eb"/>
+  <rect x="252" y="308" width="8" height="18" rx="4" fill="#2563eb"/>
+</svg>`;
+
+function popup(kind) {
+  const locked = kind !== "open";
+  const withTask = kind === "task" || kind === "locked" || kind === "product";
+  return `<div class="popup">
+    <div class="pop-title">Tab Lock</div>
+    <div class="tagline">One tab. One focus.</div>
+    <div class="tab-info">${locked ? "Locked tab" : "Current tab"}: Combinatorics notes</div>
+    ${locked ? `<div class="locked-banner">This tab is locked</div>` : ""}
+    ${locked && withTask
+      ? `<div class="task-live"><small>Current task</small><span>Finish studying combinatorics lectures</span></div>`
+      : `<div class="task">Task (optional)&nbsp;&nbsp; Finish studying combinatorics lectures</div>`}
+    <div class="check">${kind === "open" ? "☐" : "☑"}&nbsp; Ask before links leave the current site</div>
+    <div class="toggle ${locked ? "locked" : ""}">${locked ? "🔓 Unlock Tab" : "🔒 Lock Tab"}</div>
+  </div>`;
+}
+
+function lockCard(withTask = true) {
+  return `<div class="lock-overlay"><div class="lock-card">
+    <div class="lock-icon">🔒</div>
+    <div class="lock-badge">Locked</div>
+    <h1 class="lock-title">Tab Locked</h1>
+    <p class="lock-copy">Return to your focus tab or unlock Tab Lock to keep browsing.</p>
+    ${withTask ? `<div class="lock-task">Focus: Finish studying combinatorics lectures</div>` : ""}
+  </div></div>`;
+}
+
+function browser(kind) {
+  const page = `<div class="page"><div class="doc">
+    <span class="doc-label">Study workspace</span>
+    <h3>Combinatorics notes</h3>
+    <div class="rule"></div><div class="rule"></div><div class="rule"></div>
+    <div class="rule"></div><div class="rule"></div>
+  </div></div>`;
+
+  let extras = "";
+  if (kind === "open" || kind === "task") extras = popup(kind);
+  if (kind === "locked") {
+    extras = `<div class="reminder"><div class="reminder-label">This tab is locked</div><div class="reminder-text">Finish studying combinatorics lectures</div></div>` + popup("locked");
+  }
+  if (kind === "return") extras = lockCard(true);
+  if (kind === "product") {
+    extras = `<div class="reminder"><div class="reminder-label">This tab is locked</div><div class="reminder-text">Finish studying combinatorics lectures</div></div>` + popup("product");
+  }
+
+  return `<div class="browser">
+    <div class="chrome">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div class="browser-tab"><b></b>${kind === "return" ? "Other page" : "Combinatorics notes"}</div>
+      <div class="address">${kind === "return" ? "🔒 example.com/distraction" : "🔒 notes.example.com/combinatorics"}</div>
+    </div>
+    ${kind === "return" ? "" : page}
+    ${extras}
+  </div>`;
+}
+
+const screens = {
+  screen1: ["Lock the tab.<br><span class=\"grad\">Keep the intention.</span>", "Choose the page that matters, add an optional task, and make distraction require a deliberate unlock.", "open", ["Optional task", "Local only", "One click"]],
+  screen2: ["See that the tab<br><span class=\"grad\">is locked.</span>", "While focus is on, the locked tab shows a clear indication—and your task stays visible underneath.", "locked", ["Locked indication", "Task stays visible"]],
+  screen3: ["An optional task.<br><span class=\"grad\">Always in reach.</span>", "Type what you are working on before you lock. Leave it blank when you only need the lock.", "task", ["Optional", "Shown while locked"]],
+  screen4: ["Leave the focus tab.<br><span class=\"grad\">Meet Tab Locked.</span>", "Another site or tab shows a dark return screen with a lock, then Tab Lock brings you back.", "return", ["Dark return screen", "Clear lock state"]],
+  screen5: ["One tab.<br><span class=\"grad\">One focus.</span>", "Lock the current tab, close new tabs automatically, and unlock from the popup when you are done.", "product", ["Closes new tabs", "No account"]]
+};
+
+function renderScreen(key) {
+  const [h, s, k, p] = screens[key];
+  return `<main class="asset screen"><div class="noise"></div>
+    <section class="copy">
+      <div class="eyebrow">Tab Lock · Focus Mode</div>
+      <h1 class="headline">${h}</h1>
+      <p class="sub">${s}</p>
+      <div class="proof">${p.map((x) => `<span>${x}</span>`).join("")}</div>
+    </section>
+    ${browser(k)}
+  </main>`;
+}
+
+function renderTile(marquee = false) {
+  return `<main class="asset tile ${marquee ? "marquee" : ""}"><div class="noise"></div>
+    <div class="tile-inner">
+      ${lockedMark.replace("<svg", '<svg class="tile-icon"')}
+      <div class="tile-copy">
+        <div class="tile-name">Tab Lock</div>
+        <div class="tile-tag">One tab. One focus.</div>
+      </div>
+      ${marquee ? `<div class="mini-window"><div class="mini-top"></div><div class="mini-body"><div class="mini-focus"><span class="badge">Locked</span><b>Tab Locked</b><i>Focus: Finish studying</i></div></div></div>` : ""}
+    </div>
+  </main>`;
+}
+
+let html;
+if (asset === "icon-locked") html = `<main class="asset icon-asset">${lockedMark}</main>`;
+else if (asset === "icon-unlocked") html = `<main class="asset icon-asset">${unlockedMark}</main>`;
+else if (asset === "small") html = renderTile(false);
+else if (asset === "marquee") html = renderTile(true);
+else html = renderScreen(asset);
+document.getElementById("root").innerHTML = html;
+</script>
+</body>
+</html>

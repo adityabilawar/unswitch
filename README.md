@@ -48,7 +48,7 @@ unswitch/
     popup.css
     popup.js
   content/
-    blocker.js           # Black lock screen with a lock icon (content script)
+    blocker.js           # Dark Tab Locked return screen (content script)
     blocker.css
     leave-domain.js      # Confirm before leaving the current site from the locked tab while locked
     reminder.js          # Locked-tab indication, plus the optional task text

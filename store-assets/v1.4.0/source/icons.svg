@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <!-- Locked mark: dark tab + closed lock -->
+  <symbol id="locked" viewBox="0 0 512 512">
+    <defs>
+      <linearGradient id="locked-bg" x1="80" y1="40" x2="440" y2="480" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#1a1d28"/>
+        <stop offset="1" stop-color="#0b0c12"/>
+      </linearGradient>
+      <linearGradient id="locked-glow" x1="256" y1="180" x2="256" y2="420" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#60a5fa" stop-opacity="0.28"/>
+        <stop offset="1" stop-color="#60a5fa" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <rect x="28" y="28" width="456" height="456" rx="118" fill="url(#locked-bg)"/>
+    <rect x="28" y="28" width="456" height="456" rx="118" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="3"/>
+    <circle cx="256" cy="300" r="110" fill="url(#locked-glow)"/>
+    <path d="M138 198v-18c0-26 21-47 47-47h142c26 0 47 21 47 47v150c0 26-21 47-47 47H185c-26 0-47-21-47-47V198Z" fill="none" stroke="#f8fafc" stroke-width="22" stroke-linejoin="round"/>
+    <path d="M138 198h236M170 198l12-28c3-7 9-12 17-12h58c8 0 14 5 17 12l12 28" fill="none" stroke="#f8fafc" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="214" y="268" width="84" height="68" rx="14" fill="#f8fafc"/>
+    <path d="M232 268v-22c0-13 11-24 24-24s24 11 24 24v22" fill="none" stroke="#f8fafc" stroke-width="16" stroke-linecap="round"/>
+    <circle cx="256" cy="300" r="8" fill="#111827"/>
+    <rect x="252" y="300" width="8" height="18" rx="4" fill="#111827"/>
+  </symbol>
+
+  <!-- Unlocked mark: dark tab + open lock / focus -->
+  <symbol id="unlocked" viewBox="0 0 512 512">
+    <defs>
+      <linearGradient id="unlocked-bg" x1="80" y1="40" x2="440" y2="480" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#1d2436"/>
+        <stop offset="1" stop-color="#0c1018"/>
+      </linearGradient>
+      <linearGradient id="unlocked-glow" x1="256" y1="160" x2="256" y2="400" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#60a5fa" stop-opacity="0.32"/>
+        <stop offset="1" stop-color="#818cf8" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <rect x="28" y="28" width="456" height="456" rx="118" fill="url(#unlocked-bg)"/>
+    <rect x="28" y="28" width="456" height="456" rx="118" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="3"/>
+    <circle cx="256" cy="296" r="118" fill="url(#unlocked-glow)"/>
+    <path d="M138 198v-18c0-26 21-47 47-47h142c26 0 47 21 47 47v150c0 26-21 47-47 47H185c-26 0-47-21-47-47V198Z" fill="none" stroke="#f8fafc" stroke-width="22" stroke-linejoin="round"/>
+    <path d="M138 198h236M170 198l12-28c3-7 9-12 17-12h58c8 0 14 5 17 12l12 28" fill="none" stroke="#f8fafc" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="214" y="276" width="84" height="68" rx="14" fill="#f8fafc"/>
+    <path d="M232 276v-28c0-13 11-24 24-24 10 0 19 6 22 15" fill="none" stroke="#f8fafc" stroke-width="16" stroke-linecap="round"/>
+    <circle cx="256" cy="308" r="8" fill="#2563eb"/>
+    <rect x="252" y="308" width="8" height="18" rx="4" fill="#2563eb"/>
+  </symbol>
+</svg>
