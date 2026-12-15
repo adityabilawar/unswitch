@@ -14,10 +14,10 @@ All listing PNGs are opaque 24-bit RGB. The screenshots are 1280×800. The video
 
 ## Screenshot narrative
 
-1. Lock a focus tab.
-2. Add a controlled set of supporting tabs.
-3. Start a structured focus cycle.
-4. Browse freely during automatic breaks.
-5. Use the optional breathing pause to interrupt impulsive switching.
+1. Lock the current tab.
+2. Show the optional task while the tab is locked.
+3. Close a new tab automatically while locked.
+4. Switch away and return to the locked tab.
+5. Leave the locked tab for another website and show the black lock screen returning to the locked tab.
 
-The depicted controls and claims correspond to features present in extension version 1.2.0.
+The listing text describes the current-tab lock. Refresh screenshots before upload if the stored images still show earlier controls.

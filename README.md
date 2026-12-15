@@ -2,7 +2,7 @@
 
 A Chrome extension that locks the current tab and returns to it if you switch away.
 
-**Version:** 1.3.0 (see `manifest.json`)
+**Version:** 1.4.0 (see `manifest.json`)
 
 ## Features
 

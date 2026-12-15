@@ -1,15 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
+- Lock the current tab. An optional task is shown while the tab is locked, and locking works with an empty task.
+- A locked tab shows that it is locked.
 - Close a new tab automatically while a tab is locked.
 - Going to another website shows a black screen with a lock icon, then returns to the focused tab.
-- Remove the paid Pro tier, license activation, and upgrade prompts. Locking stays available without a purchase.
-- Keep the popup limited to the current-tab lock. There is no donation amount chooser.
-- Lock only the current tab. Allowed-tab groups and Manage Locked Tabs are removed.
-- Remove Pomodoro, including the timer, breaks, and Lifeline.
-- Keep task text optional. Locking works with an empty task.
-- Remove the breathing ritual. A locked tab shows that it is locked, and switching away returns immediately.
+- Switching away returns to the locked tab. Unlock ends the lock.
 
 ## 1.3.0
 
