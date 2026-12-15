@@ -1,5 +1,5 @@
 /**
- * Tab Lock – Focus Mode - Draggable task reminder banner (injected into locked tab)
+ * Tab Lock – Focus Mode - Locked-tab indication, plus the optional task reminder.
  */
 
 (async function () {
@@ -11,8 +11,8 @@
 
   const { "unswitch-state": state, "unswitch-reminder-position": savedPos } =
     await chrome.storage.local.get(["unswitch-state", "unswitch-reminder-position"]);
+  if (state?.mode !== "locked") return;
   const taskText = (state?.taskText || "").trim();
-  if (!taskText) return;
 
   const escaped = taskText
     .replace(/&/g, "&amp;")
@@ -22,9 +22,10 @@
 
   const banner = document.createElement("div");
   banner.id = "unswitch-reminder";
+  banner.setAttribute("role", "status");
   banner.innerHTML = `
-    <div class="unswitch-reminder-label">Current task · drag to move</div>
-    <div class="unswitch-reminder-text">${escaped}</div>
+    <div class="unswitch-reminder-label">This tab is locked</div>
+    ${escaped ? `<div class="unswitch-reminder-text">${escaped}</div>` : ""}
   `;
 
   if (savedPos && typeof savedPos.top === "number" && typeof savedPos.left === "number") {
@@ -111,9 +112,8 @@
     const change = changes["unswitch-state"];
     if (area === "local" && change && (
       change.newValue?.mode !== change.oldValue?.mode ||
-      change.newValue?.pomodoroState !== change.oldValue?.pomodoroState ||
       change.newValue?.taskText !== change.oldValue?.taskText ||
-      JSON.stringify(change.newValue?.lockedTabIds) !== JSON.stringify(change.oldValue?.lockedTabIds)
+      change.newValue?.lockedTabId !== change.oldValue?.lockedTabId
     )) {
       window.__unswitchReminderCleanup?.();
     }
@@ -139,5 +139,5 @@
     banner.remove();
     delete window.__unswitchReminderCleanup;
   };
-  document.body.appendChild(banner);
+  (document.body || document.documentElement)?.appendChild(banner);
 })();

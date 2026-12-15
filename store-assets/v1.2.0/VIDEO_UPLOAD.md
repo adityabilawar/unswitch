@@ -4,10 +4,10 @@ Upload `tab-lock-promo-15s-1080p.mp4` to YouTube, then paste the resulting publi
 
 Suggested title: **Tab Lock – One tab. One focus.**
 
-Suggested description: **Tab Lock helps you stay with the task using deliberate tab protection, allowed-tab groups, an optional Pomodoro cycle, and a short breathing pause—all stored locally in Chrome.**
+Suggested description: **Tab Lock locks the current tab, can show an optional task, closes a new tab while locked, and shows a black lock screen before returning from another website. Settings stay locally in Chrome.**
 
 Suggested accessibility caption / voiceover:
 
-> Lock the tab. Keep the intention. Allow the references you need, focus in structured sessions, take real breaks, and interrupt distraction before it takes over. Tab Lock. One tab. One focus.
+> Lock the current tab. Keep an optional task in view. A new tab closes while locked, and another website shows a black lock screen before returning. Tab Lock. One tab. One focus.
 
 The supplied video is intentionally silent so it works globally without language-dependent audio. Add the caption above in YouTube Studio if desired.

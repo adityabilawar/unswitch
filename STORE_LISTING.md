@@ -2,43 +2,38 @@
 
 ## Suggested summary
 
-Stay on one focus tab with instant tab lock, allowed-tab groups, an optional Pomodoro timer, and local-only task reminders.
+Lock the current tab, show an optional task, close new tabs, and return from another website.
 
 ## Suggested detailed description
 
-Tab Lock helps you finish the task in front of you by returning you to a chosen focus tab when you drift into another tab.
+Tab Lock keeps you on the current tab while you finish the work in front of you.
 
-### Focus your way
+### Current-tab lock
 
 - Lock the current tab in one click.
-- Add reference tabs to the allowed set without ending the session.
-- Add an optional task reminder that stays visible on allowed tabs.
-- Choose an immediate return or a 10-second guided breathing pause.
-- Optionally ask before a link leaves the current website.
-
-### Pomodoro focus
-
-Run repeating 60-minute focus periods with 5, 10, and 20-minute breaks. During focus periods, Tab Lock keeps your allowed tabs in front of you. During breaks, browsing is unlocked automatically.
+- Add an optional task. Locking also works when the task field is empty.
+- While the tab is locked, it shows that it is locked. An entered task stays visible under that indication.
+- Opening a new tab while locked closes that new tab automatically and keeps the locked tab in front.
+- Going to another website shows a black screen with a lock icon, then returns immediately to the locked tab.
+- Switching to another tab shows the same black lock screen and returns to the locked tab.
+- Optionally ask before a link leaves the current website. Same-site and subdomain links stay uninterrupted.
+- Unlock the tab from the popup when you are done.
 
 ### Private by design
 
-Tab Lock has no account, analytics, ads, or remote server. Settings and task text stay in Chrome's local extension storage and are not transmitted.
+Tab Lock has no account, analytics, ads, or remote server. The lock, optional task, and leave-site preference stay in Chrome's local extension storage and are not transmitted.
 
 ### Browser limitations
 
-Chrome does not allow extensions to place a blocker on internal pages such as `chrome://` pages or the Chrome Web Store. When one of those pages is selected during a focus period, Tab Lock returns directly to the focus tab.
+Chrome does not allow extensions to place a blocker on internal pages such as `chrome://` pages or the Chrome Web Store. When one of those pages is selected while a tab is locked, Tab Lock returns directly to the locked tab.
 
 ## Permission explanations
 
-- **Tabs:** identify the chosen focus tab and allowed tabs.
-- **Storage:** keep the current session and preferences locally.
-- **Alarms:** move Pomodoro sessions between focus and break periods reliably.
-- **Scripting and website access:** show the blocker, breathing pause, and optional task reminder on ordinary webpages.
+- **Tabs:** identify the locked tab, close a new tab opened while locked, and return to the locked tab.
+- **Storage:** keep the current lock, optional task, and leave-site preference locally.
+- **Alarms:** restore the lock after the browser restarts when the locked tab is still open.
+- **Scripting and website access:** show the locked indication, the optional leave-site prompt, and the black lock screen on ordinary webpages.
 
-## 1.2.2 release notes
+## 1.4.0 release notes
 
-Fixed a startup issue that could leave the popup on “Loading…” and prevent its action buttons from responding when an open browser tab could not answer the extension. Tab Lock now keeps popup commands responsive and shows a recovery message if its background service is unavailable.
-
-## 1.2.0 release notes
-
-More reliable and less frustrating: correct 5/10/20 breaks, optional task text, working tab management during breaks, safe recovery when tabs move or close, opt-in leave-site prompts, clearer break UI, and lower page overhead while the extension is off.
+Lock the current tab, with an optional task shown while it is locked. A new tab opened while locked closes automatically. Going to another website shows a black screen with a lock icon and returns to the locked tab. Switching away returns to the locked tab, and unlock ends the lock.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0
+
+- Lock the current tab. An optional task is shown while the tab is locked, and locking works with an empty task.
+- A locked tab shows that it is locked.
+- Close a new tab automatically while a tab is locked.
+- Going to another website shows a black screen with a lock icon, then returns to the focused tab.
+- Switching away returns to the locked tab. Unlock ends the lock.
+
 ## 1.3.0
 
 - Added an optional Pro tier. Tab lock, allowed tabs, the 60-minute Pomodoro, the breathing pause, reminders, and Lifeline stay free.

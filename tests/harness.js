@@ -23,6 +23,7 @@ function createHarness(initialState = {}, options = {}) {
   const session = {};
   const alarms = new Map();
   const tabUpdates = [];
+  const tabRemovals = [];
   const scriptCalls = [];
   const events = {
     activated: event(),
@@ -108,6 +109,10 @@ function createHarness(initialState = {}, options = {}) {
         const tab = await this.get(tabId);
         Object.assign(tab, changes);
         return tab;
+      },
+      async remove(tabId) {
+        tabRemovals.push(tabId);
+        tabs.delete(tabId);
       },
       async create() {
         return { id: 99 };
@@ -197,7 +202,8 @@ function createHarness(initialState = {}, options = {}) {
     });
   }
 
-  async function flush() {
+  async function flush(waitMs = 1000) {
+    if (waitMs) await new Promise((resolve) => setTimeout(resolve, waitMs));
     for (let i = 0; i < 40; i += 1) {
       await new Promise((resolve) => setImmediate(resolve));
     }
@@ -215,6 +221,7 @@ function createHarness(initialState = {}, options = {}) {
     syncStorage,
     tabs,
     tabUpdates,
+    tabRemovals,
   };
 }
 

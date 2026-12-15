@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Tab Lock – Focus Mode",
-  "description": "Stay on one focus tab with allowed-tab groups, an optional Pomodoro timer, breathing pause, and local-only task reminders.",
-  "version": "1.3.0",
+  "description": "Lock the current tab, show an optional task, close new tabs, and return from another website.",
+  "version": "1.4.0",
   "permissions": ["tabs", "scripting", "alarms", "storage"],
   "host_permissions": ["<all_urls>"],
   "background": {

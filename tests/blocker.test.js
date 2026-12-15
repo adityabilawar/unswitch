@@ -34,7 +34,7 @@ function harness() {
   };
   const window = { addEventListener(name, fn) { listeners[name] = fn; } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../content/blocker.js"), "utf8"),
-    { chrome, document, window });
+    { chrome, document, window, setTimeout });
   return { chrome, requests, listeners, isBlocked: () => Boolean(blocker), classes };
 }
 
@@ -80,14 +80,14 @@ test("late lock messages consult authoritative state instead of re-locking", () 
   assert.equal(h.isBlocked(), false);
 });
 
-test("tab focus refresh and Pomodoro break both clear stale overlays", () => {
+test("tab focus refresh clears a stale locked screen after unlock", () => {
   const h = harness();
   h.requests.shift()({ blocked: true });
   h.listeners.focus();
   h.requests.shift()({ blocked: false });
   assert.equal(h.isBlocked(), false);
-  h.listeners.storage({ "unswitch-state": { newValue: { mode: "pomodoro", pomodoroState: "focus" } } }, "local");
+  h.listeners.storage({ "unswitch-state": { newValue: { mode: "locked" } } }, "local");
   h.requests.shift()({ blocked: true });
-  h.listeners.storage({ "unswitch-state": { newValue: { mode: "pomodoro", pomodoroState: "break" } } }, "local");
+  h.listeners.storage({ "unswitch-state": { newValue: { mode: "off" } } }, "local");
   assert.equal(h.isBlocked(), false);
 });
