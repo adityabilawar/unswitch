@@ -12,10 +12,6 @@ const taskInputWrap = document.getElementById("taskInputWrap");
 const taskDisplay = document.getElementById("taskDisplay");
 const taskDisplayText = document.getElementById("taskDisplayText");
 const leaveDomainWarning = document.getElementById("leaveDomainWarning");
-const donationAmount = document.getElementById("donationAmount");
-const donationMessage = document.getElementById("donationMessage");
-const chooseDonation = document.getElementById("chooseDonation");
-
 const MESSAGE_TIMEOUT_MS = 4000;
 
 function sendMessage(action, data = {}) {
@@ -165,41 +161,7 @@ leaveDomainWarning?.addEventListener("change", async () => {
   await refreshState();
 });
 
-function markDonationAmount(amount) {
-  for (const button of document.querySelectorAll(".donation-amount")) {
-    button.classList.toggle("selected", Number(button.dataset.amount) === Number(amount));
-  }
-}
-
-for (const button of document.querySelectorAll(".donation-amount")) {
-  button.addEventListener("click", () => {
-    donationAmount.value = button.dataset.amount;
-    markDonationAmount(button.dataset.amount);
-  });
-}
-
-donationAmount?.addEventListener("input", () => {
-  markDonationAmount(donationAmount.value);
-});
-
-chooseDonation?.addEventListener("click", async () => {
-  const amount = Number(donationAmount?.value);
-  const res = await sendMessage("chooseDonationAmount", { amount });
-  if (donationMessage) {
-    donationMessage.textContent = res.error || `Amount chosen: $${Number(res.amount).toFixed(2)}. ${res.message}`;
-  }
-});
-
-async function restoreDonationChoice() {
-  const res = await sendMessage("getDonationChoice");
-  if (res?.amount && donationAmount && !donationAmount.value) {
-    donationAmount.value = String(res.amount);
-    markDonationAmount(res.amount);
-  }
-}
-
 refreshState();
-restoreDonationChoice();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes["unswitch-state"]) {
     refreshState();

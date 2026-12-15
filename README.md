@@ -13,7 +13,6 @@ A Chrome extension that locks the current tab and returns to it if you switch aw
 - If you switch to another tab, Tab Lock shows a black screen with a lock icon and returns you to the locked tab.
 - Opening a new tab while locked closes that new tab and keeps the focused tab.
 - Going to another website from the locked tab shows the black lock screen, then restores the focused page.
-- The popup includes a donation amount chooser. Any amount can be entered. A donation link is still needed before a donation can be charged.
 - Optional **Leave-site warning**: when enabled, links from the locked tab to a different hostname ask for confirmation (same-site and subdomain navigation is not interrupted).
 - Click **Unlock Tab** to disable the lock.
 - The toolbar icon switches between locked and unlocked artwork; the badge shows **ON** when a lock is active.
@@ -69,8 +68,6 @@ unswitch/
 - [ ] **Locked tab closed**: Closing the locked tab disables the lock.
 - [ ] **Leave-site warning**: On the locked tab, click an external link → confirm dialog; cancel stays on page.
 - [ ] **Cross-window**: Lock in window A → focus window B with another tab → forced back to the locked tab.
-- [ ] **Donation amount**: Choose a preset or enter any amount, then choose **Donate this amount**. The chosen amount is kept, and the popup says a donation link is still needed before it can be charged.
-
 ## License
 
 MIT

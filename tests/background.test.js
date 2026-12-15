@@ -407,8 +407,11 @@ test("removed features are gone from the popup", () => {
   assert.equal(js.includes("startCheckout"), false);
   assert.match(html, /Task \(optional\)/);
   assert.match(html, /This tab is locked/);
-  assert.match(html, /Other amount/);
-  assert.match(html, /Any amount/);
+  assert.equal(html.includes("Donate"), false);
+  assert.equal(html.includes("Other amount"), false);
+  assert.equal(html.includes("Any amount"), false);
+  assert.equal(js.includes("chooseDonationAmount"), false);
+  assert.equal(js.includes("getDonationChoice"), false);
 });
 
 test("a new tab closes while locked and stays closed after it is removed", async () => {
@@ -459,17 +462,12 @@ test("same-site navigation stays on the focused tab", async () => {
   assert.equal(h.storage["unswitch-state"].lockedTabRecords[0].url, "https://focus.example/next");
 });
 
-test("a donation amount can be any positive number and is not charged", async () => {
+test("donation actions are not available", async () => {
   const h = createHarness();
-  const chosen = await h.message("chooseDonationAmount", { amount: 7.5 });
-  assert.equal(chosen.success, true);
-  assert.equal(chosen.amount, 7.5);
-  assert.equal(chosen.charged, false);
-  assert.equal(chosen.destination, null);
-  assert.match(chosen.message, /donation link is still needed/);
-  assert.equal((await h.message("getDonationChoice")).amount, 7.5);
-  assert.equal((await h.message("chooseDonationAmount", { amount: 0 })).error, "Choose a donation amount greater than zero.");
+  assert.equal((await h.message("chooseDonationAmount", { amount: 7.5 })).error, "Unknown action");
+  assert.equal((await h.message("getDonationChoice")).error, "Unknown action");
   assert.equal((await h.message("startCheckout", { plan: "monthly" })).error, "Unknown action");
+  assert.equal(h.storage["unswitch-donation-amount"], undefined);
 });
 
 test("the lock screen is a black page with a lock icon", () => {

@@ -9,7 +9,6 @@ const ALARM_RECONCILE = "tab-lock-reconcile";
 const STORAGE_KEY = "unswitch-state";
 const LIVE_SESSION_KEY = "unswitch-live-session";
 const RECONCILE_ATTEMPTS_KEY = "unswitch-reconcile-attempts";
-const DONATION_AMOUNT_KEY = "unswitch-donation-amount";
 const MAX_TAB_RECONCILE_ATTEMPTS = 5;
 /** Long enough for the black lock screen to paint before the focused tab returns. */
 const LOCK_SCREEN_MS = 700;
@@ -967,28 +966,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await healTabs();
         updateIcon();
         return { state };
-
-      case "getDonationChoice": {
-        const stored = await chrome.storage.local.get(DONATION_AMOUNT_KEY);
-        const amount = Number(stored[DONATION_AMOUNT_KEY]);
-        return { amount: Number.isFinite(amount) && amount > 0 ? amount : null, destination: null };
-      }
-
-      case "chooseDonationAmount": {
-        const amount = Number(message.amount);
-        if (!Number.isFinite(amount) || amount <= 0) {
-          return { error: "Choose a donation amount greater than zero." };
-        }
-        const rounded = Math.round(amount * 100) / 100;
-        await chrome.storage.local.set({ [DONATION_AMOUNT_KEY]: rounded });
-        return {
-          success: true,
-          amount: rounded,
-          charged: false,
-          destination: null,
-          message: "A donation link is still needed before this amount can be charged.",
-        };
-      }
 
       case "unlockLock": {
         await disableLock();
