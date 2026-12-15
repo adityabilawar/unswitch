@@ -183,9 +183,10 @@ async function paintLockScreen(tabId) {
         const badge = blocker.querySelector(".unswitch-blocker-badge");
         if (badge) {
           Object.assign(badge.style, {
-            display: "inline-block",
+            display: "block",
+            width: "fit-content",
             padding: "5px 12px",
-            marginBottom: "14px",
+            margin: "0 auto 14px",
             borderRadius: "999px",
             border: "1px solid rgba(255,255,255,0.14)",
             background: "rgba(255,255,255,0.04)",
@@ -199,10 +200,33 @@ async function paintLockScreen(tabId) {
         const icon = blocker.querySelector(".unswitch-blocker-icon");
         if (icon) {
           Object.assign(icon.style, {
-            display: "inline-flex",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: "44px",
+            height: "44px",
+            margin: "0 auto 14px",
+            borderRadius: "14px",
+            background: "rgba(255,255,255,0.04)",
+            border: "1px solid rgba(255,255,255,0.08)",
             fontSize: "22px",
             lineHeight: "1",
-            marginBottom: "14px",
+          });
+        }
+        const task = blocker.querySelector(".unswitch-blocker-task");
+        if (task) {
+          Object.assign(task.style, {
+            display: task.hidden ? "none" : "block",
+            width: "fit-content",
+            maxWidth: "100%",
+            margin: "22px auto 0",
+            padding: "11px 18px",
+            borderRadius: "999px",
+            background: "#232836",
+            border: "1px solid rgba(255,255,255,0.08)",
+            color: "#e8edf7",
+            fontSize: "13px",
+            fontWeight: "600",
           });
         }
         root.classList.add("unswitch-blocked");
