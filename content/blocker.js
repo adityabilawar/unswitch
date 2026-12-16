@@ -46,7 +46,11 @@
     blocker.setAttribute("aria-labelledby", "unswitch-blocker-title");
     blocker.innerHTML = `
       <div class="unswitch-blocker-shell">
-        <span class="unswitch-blocker-icon" id="unswitch-blocker-title" aria-label="Locked">🔒</span>
+        <span class="unswitch-blocker-icon" aria-hidden="true">🔒</span>
+        <div class="unswitch-blocker-badge">Locked</div>
+        <h1 class="unswitch-blocker-title" id="unswitch-blocker-title">Tab Locked</h1>
+        <p class="unswitch-blocker-copy">Return to your focus tab or unlock Tab Lock to keep browsing.</p>
+        <div class="unswitch-blocker-task" hidden></div>
       </div>
     `;
 
@@ -77,23 +81,6 @@
     try {
       const result = await chrome.storage.local.get(STORAGE_KEY);
       const stored = result[STORAGE_KEY] || {};
-      const display = stored.proDisplay || null;
-      const quoteEl = blocker.querySelector(".unswitch-blocker-quote");
-      const imageEl = blocker.querySelector(".unswitch-blocker-image");
-      const quote = String(display?.quote || "").trim();
-      if (quoteEl) {
-        quoteEl.hidden = !quote;
-        quoteEl.textContent = quote;
-      }
-      if (imageEl) {
-        const imageUrl =
-          typeof display?.imageUrl === "string" && display.imageUrl.startsWith("https://")
-            ? display.imageUrl
-            : "";
-        imageEl.hidden = !imageUrl;
-        if (imageUrl) imageEl.src = imageUrl;
-        else imageEl.removeAttribute("src");
-      }
       const taskText = (stored.taskText || "").trim();
       if (taskText) {
         taskEl.hidden = false;

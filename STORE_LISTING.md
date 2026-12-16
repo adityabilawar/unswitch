@@ -14,8 +14,8 @@ Tab Lock keeps you on the current tab while you finish the work in front of you.
 - Add an optional task. Locking also works when the task field is empty.
 - While the tab is locked, it shows that it is locked. An entered task stays visible under that indication.
 - Opening a new tab while locked closes that new tab automatically and keeps the locked tab in front.
-- Going to another website shows a black screen with a lock icon, then returns immediately to the locked tab.
-- Switching to another tab shows the same black lock screen and returns to the locked tab.
+- Going to another website shows a dark Tab Locked screen with a lock icon and optional focus task, then returns immediately to the locked tab.
+- Switching to another tab shows the same locked return screen and returns to the locked tab.
 - Optionally ask before a link leaves the current website. Same-site and subdomain links stay uninterrupted.
 - Unlock the tab from the popup when you are done.
 
@@ -32,8 +32,8 @@ Chrome does not allow extensions to place a blocker on internal pages such as `c
 - **Tabs:** identify the locked tab, close a new tab opened while locked, and return to the locked tab.
 - **Storage:** keep the current lock, optional task, and leave-site preference locally.
 - **Alarms:** restore the lock after the browser restarts when the locked tab is still open.
-- **Scripting and website access:** show the locked indication, the optional leave-site prompt, and the black lock screen on ordinary webpages.
+- **Scripting and website access:** show the locked indication, the optional leave-site prompt, and the locked return screen on ordinary webpages.
 
 ## 1.4.0 release notes
 
-Lock the current tab, with an optional task shown while it is locked. A new tab opened while locked closes automatically. Going to another website shows a black screen with a lock icon and returns to the locked tab. Switching away returns to the locked tab, and unlock ends the lock.
+Lock the current tab, with an optional task shown while it is locked. A new tab opened while locked closes automatically. Going to another website shows a dark Tab Locked return screen and returns to the locked tab. Switching away returns to the locked tab, and unlock ends the lock.
