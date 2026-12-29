@@ -12,7 +12,12 @@ const taskInputWrap = document.getElementById("taskInputWrap");
 const taskDisplay = document.getElementById("taskDisplay");
 const taskDisplayText = document.getElementById("taskDisplayText");
 const leaveDomainWarning = document.getElementById("leaveDomainWarning");
+const unlockConfirm = document.getElementById("unlockConfirm");
+const unlockCancel = document.getElementById("unlockCancel");
+const unlockConfirmBtn = document.getElementById("unlockConfirmBtn");
 const MESSAGE_TIMEOUT_MS = 4000;
+const LOCKED_TITLE_PREFIX = "🔒 Locked · ";
+const LOCKED_TITLE_ONLY = "🔒 Locked";
 
 function sendMessage(action, data = {}) {
   return new Promise((resolve) => {
@@ -53,15 +58,32 @@ async function currentWindowTab() {
 }
 
 let _prevInSession = false;
+let unlockConfirmOpen = false;
+
+function displayTabTitle(title) {
+  let value = String(title || "");
+  while (value.startsWith(LOCKED_TITLE_PREFIX)) value = value.slice(LOCKED_TITLE_PREFIX.length);
+  if (value === LOCKED_TITLE_ONLY) return "Untitled";
+  return value;
+}
+
+function setUnlockConfirmOpen(open) {
+  unlockConfirmOpen = Boolean(open);
+  unlockConfirm?.classList.toggle("hidden", !unlockConfirmOpen);
+  lockToggle.classList.toggle("hidden", unlockConfirmOpen);
+}
 
 function updateLockUI(locked, tabTitle, taskText, inSession) {
   lockToggle.classList.toggle("locked", inSession);
   lockIcon.textContent = locked ? "🔒" : "🔓";
   lockLabel.textContent = inSession ? "Unlock Tab" : "Lock Tab";
-  tabInfo.textContent = tabTitle
-    ? `${inSession ? "Locked tab" : "Current tab"}: ${tabTitle}`
+  const shownTitle = displayTabTitle(tabTitle);
+  tabInfo.textContent = shownTitle
+    ? `${inSession ? "Locked tab" : "Current tab"}: ${shownTitle}`
     : "Select a tab to lock";
   lockedBanner?.classList.toggle("hidden", !inSession);
+  if (!inSession) setUnlockConfirmOpen(false);
+  else if (unlockConfirmOpen) setUnlockConfirmOpen(true);
 
   if (inSession) {
     taskInputWrap.classList.add("hidden");
@@ -119,25 +141,44 @@ async function refreshState() {
   }
 }
 
+async function unlockTab() {
+  if (lockToggle.disabled) return;
+  lockToggle.disabled = true;
+  if (unlockConfirmBtn) unlockConfirmBtn.disabled = true;
+  ++refreshGeneration;
+  try {
+    const res = await sendMessage("unlockLock", { intent: "unlock" });
+    if (res.error) {
+      tabInfo.textContent = res.error;
+      return;
+    }
+    setUnlockConfirmOpen(false);
+    await refreshState();
+  } finally {
+    lockToggle.disabled = false;
+    if (unlockConfirmBtn) unlockConfirmBtn.disabled = false;
+  }
+}
+
 lockToggle.addEventListener("click", async () => {
   if (lockToggle.disabled) return;
   const task = taskInput.value.trim();
   taskInput.classList.remove("error");
 
   const intent = lockToggle.classList.contains("locked") ? "unlock" : "lock";
+  if (intent === "unlock") {
+    setUnlockConfirmOpen(true);
+    return;
+  }
 
   lockToggle.disabled = true;
   ++refreshGeneration;
   try {
-    let tabId;
-    if (intent === "lock") {
-      const tab = await currentWindowTab();
-      tabId = tab?.id;
-    }
-    const res = await sendMessage(intent === "unlock" ? "unlockLock" : "toggleLock", {
+    const tab = await currentWindowTab();
+    const res = await sendMessage("toggleLock", {
       taskText: task,
       intent,
-      tabId,
+      tabId: tab?.id,
     });
     if (res.error) {
       tabInfo.textContent = res.error;
@@ -147,6 +188,14 @@ lockToggle.addEventListener("click", async () => {
   } finally {
     lockToggle.disabled = false;
   }
+});
+
+unlockCancel?.addEventListener("click", () => {
+  setUnlockConfirmOpen(false);
+});
+
+unlockConfirmBtn?.addEventListener("click", () => {
+  unlockTab();
 });
 
 taskInput.addEventListener("input", () => {

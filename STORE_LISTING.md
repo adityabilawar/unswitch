@@ -12,12 +12,12 @@ Tab Lock keeps you on the current tab while you finish the work in front of you.
 
 - Lock the current tab in one click.
 - Add an optional task. Locking also works when the task field is empty.
-- While the tab is locked, it shows that it is locked. An entered task stays visible under that indication.
+- While the tab is locked, the browser tab title is prefixed with Locked, and the page shows that it is locked. An entered task stays visible under that indication.
 - Opening a new tab while locked closes that new tab automatically and keeps the locked tab in front.
 - Going to another website shows a dark Tab Locked screen with a lock icon and optional focus task, then returns immediately to the locked tab.
 - Switching to another tab shows the same locked return screen and returns to the locked tab.
 - Optionally ask before a link leaves the current website. Same-site and subdomain links stay uninterrupted.
-- Unlock the tab from the popup when you are done.
+- Unlock asks for confirmation first. Cancel keeps the tab locked.
 
 ### Private by design
 

@@ -240,17 +240,57 @@ body {
   border-color: rgba(252, 165, 165, 0.45);
 }
 
-.lock-toggle.locked.unlock-confirm {
-  background: linear-gradient(180deg, #c2410c 0%, #9a3412 100%);
-  border-color: rgba(251, 146, 60, 0.55);
-  box-shadow:
-    0 2px 12px rgba(194, 65, 12, 0.4),
-    0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+.unlock-confirm {
+  margin-top: 4px;
+  padding: 14px 12px 12px;
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  border: 1px solid rgba(248, 113, 113, 0.35);
 }
 
-.lock-toggle.locked.unlock-confirm:hover {
-  background: linear-gradient(180deg, #ea580c 0%, #c2410c 100%);
-  border-color: rgba(253, 186, 116, 0.5);
+.unlock-confirm-text {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text);
+  margin-bottom: 12px;
+}
+
+.unlock-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.unlock-cancel,
+.unlock-confirm-btn {
+  flex: 1;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.unlock-cancel {
+  color: var(--text);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.unlock-cancel:hover {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.unlock-confirm-btn {
+  color: #fff;
+  background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+}
+
+.unlock-confirm-btn:hover {
+  background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
 }
 
 .lock-icon {

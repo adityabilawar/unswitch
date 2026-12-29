@@ -32,6 +32,13 @@
         <span class="lock-icon" id="lockIcon"></span>
         <span class="lock-label" id="lockLabel">Lock Tab</span>
       </button>
+      <div class="unlock-confirm hidden" id="unlockConfirm" role="dialog" aria-labelledby="unlockConfirmText">
+        <p class="unlock-confirm-text" id="unlockConfirmText">Are you sure you want to unlock this tab?</p>
+        <div class="unlock-confirm-actions">
+          <button class="unlock-cancel" id="unlockCancel" type="button">Cancel</button>
+          <button class="unlock-confirm-btn" id="unlockConfirmBtn" type="button">Unlock</button>
+        </div>
+      </div>
     </section>
   </div>
   <script src="popup.js"></script>
