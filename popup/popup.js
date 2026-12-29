@@ -61,8 +61,8 @@ let _prevInSession = false;
 let unlockConfirmOpen = false;
 
 function displayTabTitle(title) {
-  const value = String(title || "");
-  if (value.startsWith(LOCKED_TITLE_PREFIX)) return value.slice(LOCKED_TITLE_PREFIX.length);
+  let value = String(title || "");
+  while (value.startsWith(LOCKED_TITLE_PREFIX)) value = value.slice(LOCKED_TITLE_PREFIX.length);
   if (value === LOCKED_TITLE_ONLY) return "Untitled";
   return value;
 }

@@ -693,8 +693,8 @@ const LOCKED_TITLE_PREFIX = "🔒 Locked · ";
 const LOCKED_TITLE_ONLY = "🔒 Locked";
 
 function stripLockedTitle(title) {
-  const value = String(title || "");
-  if (value.startsWith(LOCKED_TITLE_PREFIX)) return value.slice(LOCKED_TITLE_PREFIX.length);
+  let value = String(title || "");
+  while (value.startsWith(LOCKED_TITLE_PREFIX)) value = value.slice(LOCKED_TITLE_PREFIX.length);
   if (value === LOCKED_TITLE_ONLY) return "";
   return value;
 }
@@ -702,12 +702,9 @@ function stripLockedTitle(title) {
 function applyLockedTitleOnPage() {
   const prefix = "🔒 Locked · ";
   const only = "🔒 Locked";
-  const current = String(document.title || "");
-  const base = current.startsWith(prefix)
-    ? current.slice(prefix.length)
-    : current === only
-      ? ""
-      : current;
+  let base = String(document.title || "");
+  while (base.startsWith(prefix)) base = base.slice(prefix.length);
+  if (base === only) base = "";
   const next = base ? prefix + base : only;
   if (document.title !== next) document.title = next;
 }
@@ -715,19 +712,30 @@ function applyLockedTitleOnPage() {
 function restoreLockedTitleOnPage() {
   const prefix = "🔒 Locked · ";
   const only = "🔒 Locked";
-  const current = String(document.title || "");
-  if (current.startsWith(prefix)) document.title = current.slice(prefix.length);
-  else if (current === only) document.title = "";
+  let base = String(document.title || "");
+  const hadPrefix = base.startsWith(prefix) || base === only;
+  while (base.startsWith(prefix)) base = base.slice(prefix.length);
+  if (base === only) base = "";
+  if (hadPrefix) document.title = base;
+}
+
+function lockedTitleStillNeeded(tabId, epoch) {
+  return epoch === sessionEpoch && isTabLockActive() && state.lockedTabId === tabId;
 }
 
 async function markLockedTabTitle(tabId) {
   if (!tabId) return;
+  const epoch = sessionEpoch;
+  if (!lockedTitleStillNeeded(tabId, epoch)) return;
   try {
     await chrome.scripting.executeScript({
       target: { tabId },
       func: applyLockedTitleOnPage,
     });
   } catch (_) {}
+  if (!lockedTitleStillNeeded(tabId, epoch)) {
+    await restoreLockedTabTitle(tabId);
+  }
 }
 
 async function restoreLockedTabTitle(tabId) {
@@ -759,8 +767,13 @@ async function removeReminderFromTab(tabId) {
 
 async function injectReminderForTab(tabId) {
   if (!tabId) return;
-  if (!isTabLockActive() || !getLockedTabIdSet().has(tabId)) return;
+  const epoch = sessionEpoch;
+  if (!lockedTitleStillNeeded(tabId, epoch)) return;
   await markLockedTabTitle(tabId);
+  if (!lockedTitleStillNeeded(tabId, epoch)) {
+    await restoreLockedTabTitle(tabId);
+    return;
+  }
   try {
     await chrome.scripting.insertCSS({
       target: { tabId },
@@ -771,6 +784,9 @@ async function injectReminderForTab(tabId) {
       files: ["content/reminder.js"],
     });
   } catch (_) {}
+  if (!lockedTitleStillNeeded(tabId, epoch)) {
+    await removeReminderFromTab(tabId);
+  }
 }
 
 async function injectReminderForLockedTabs() {
@@ -796,6 +812,9 @@ async function disableLock() {
   await clearLiveSession();
   updateIcon();
   await clearPomodoroAlarms();
+  for (const id of tabIdsToClean) {
+    await restoreLockedTabTitle(id);
+  }
   queueDeferredWork(async () => {
     for (const id of tabIdsToClean) {
       await removeReminderFromTab(id);
@@ -910,6 +929,13 @@ async function restoreFocusedPage(tabId, epoch) {
 }
 
 async function handleTabUpdated(tabId, changeInfo) {
+  const titleOnly = Boolean(changeInfo.title) && changeInfo.status !== "loading" && changeInfo.status !== "complete";
+  if (titleOnly) {
+    if (isTabLockActive() && tabId === state.lockedTabId) {
+      await markLockedTabTitle(tabId);
+    }
+    return;
+  }
   if (changeInfo.status !== "loading" && changeInfo.status !== "complete") return;
   if (isTabLockActive() && tabId === state.lockedTabId && !state.holdLockScreen && !restoringFocus) {
     await restoreFocusedPage(tabId, sessionEpoch);
@@ -1043,7 +1069,10 @@ function wakeSession() {
     updateIcon();
   })
     .then(() => {
-      queueDeferredWork(syncBlockStateForAllTabs);
+      queueDeferredWork(async () => {
+        if (isTabLockActive()) await injectReminderForLockedTabs();
+        await syncBlockStateForAllTabs();
+      });
     })
     .catch(() => {});
 }
@@ -1075,7 +1104,13 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
       if (changed) await saveState();
     });
   }
-  if (changeInfo.status !== "loading" && changeInfo.status !== "complete") return;
+  if (
+    changeInfo.status !== "loading" &&
+    changeInfo.status !== "complete" &&
+    !changeInfo.title
+  ) {
+    return;
+  }
   runFreshStateEffect(() => handleTabUpdated(tabId, changeInfo));
 });
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
@@ -1272,7 +1307,10 @@ chrome.runtime.onInstalled.addListener((details) => {
     updateIcon();
   })
     .then(() => {
-      queueDeferredWork(syncBlockStateForAllTabs);
+      queueDeferredWork(async () => {
+        if (isTabLockActive()) await injectReminderForLockedTabs();
+        await syncBlockStateForAllTabs();
+      });
     })
     .catch(() => {});
 });

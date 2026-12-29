@@ -95,8 +95,23 @@ test("an unlocked page does not show the locked indication", async () => {
   assert.equal(page.document.title, "Focus page");
 });
 
+test("an unlocked page strips a leftover locked title prefix", async () => {
+  const page = render({ mode: "off", taskText: "" }, { title: "🔒 Locked · Example Domain" });
+  await page.ready();
+  assert.equal(page.document.title, "Example Domain");
+});
+
 test("a locked tab prefixes the browser tab title", async () => {
   const page = render({ mode: "locked", taskText: "" }, { title: "Example Domain" });
+  await page.ready();
+  assert.equal(page.document.title, "🔒 Locked · Example Domain");
+});
+
+test("a locked tab does not double an existing title prefix", async () => {
+  const page = render(
+    { mode: "locked", taskText: "" },
+    { title: "🔒 Locked · 🔒 Locked · Example Domain" }
+  );
   await page.ready();
   assert.equal(page.document.title, "🔒 Locked · Example Domain");
 });

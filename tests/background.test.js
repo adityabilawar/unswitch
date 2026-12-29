@@ -70,12 +70,37 @@ test("unlocking restores the locked tab title", async () => {
   h.scriptCalls.length = 0;
   await h.message("unlockLock");
   await h.flush();
+  const restoreCalls = h.scriptCalls.filter(
+    (call) =>
+      call.target?.tabId === 1 &&
+      typeof call.func === "function" &&
+      String(call.func).includes("hadPrefix")
+  );
+  assert.ok(restoreCalls.length > 0);
+  assert.equal(
+    h.scriptCalls.some(
+      (call) =>
+        call.target?.tabId === 1 &&
+        typeof call.func === "function" &&
+        String(call.func).includes("prefix + base")
+    ),
+    false
+  );
+});
+
+test("a title-only update re-marks the locked tab title", async () => {
+  const h = createHarness();
+  await h.message("toggleLock", { taskText: "", intent: "lock", tabId: 1 });
+  await h.flush();
+  h.scriptCalls.length = 0;
+  h.events.updated.listener(1, { title: "Inbox" });
+  await h.flush();
   assert.ok(
     h.scriptCalls.some(
       (call) =>
         call.target?.tabId === 1 &&
         typeof call.func === "function" &&
-        String(call.func).includes("slice(prefix.length)")
+        String(call.func).includes("prefix + base")
     )
   );
 });

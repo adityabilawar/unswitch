@@ -4,6 +4,26 @@
  */
 
 (async function () {
+  const TITLE_PREFIX = "🔒 Locked · ";
+  const TITLE_ONLY = "🔒 Locked";
+
+  function stripLockedTitle(title) {
+    let value = String(title || "");
+    while (value.startsWith(TITLE_PREFIX)) value = value.slice(TITLE_PREFIX.length);
+    if (value === TITLE_ONLY) return "";
+    return value;
+  }
+
+  function restoreTitle() {
+    if (typeof document.title !== "string") return;
+    const base = stripLockedTitle(document.title);
+    if (document.title !== base) {
+      try {
+        document.title = base;
+      } catch (_) {}
+    }
+  }
+
   if (typeof window.__unswitchReminderCleanup === "function") {
     window.__unswitchReminderCleanup();
   }
@@ -12,20 +32,14 @@
 
   const { "unswitch-state": state, "unswitch-reminder-position": savedPos } =
     await chrome.storage.local.get(["unswitch-state", "unswitch-reminder-position"]);
-  if (state?.mode !== "locked") return;
+  if (state?.mode !== "locked") {
+    restoreTitle();
+    return;
+  }
   const taskText = (state?.taskText || "").trim();
 
-  const TITLE_PREFIX = "🔒 Locked · ";
-  const TITLE_ONLY = "🔒 Locked";
   let applyingTitle = false;
   let titleObserver = null;
-
-  function stripLockedTitle(title) {
-    const value = String(title || "");
-    if (value.startsWith(TITLE_PREFIX)) return value.slice(TITLE_PREFIX.length);
-    if (value === TITLE_ONLY) return "";
-    return value;
-  }
 
   function lockedTitleFor(title) {
     const base = stripLockedTitle(title);
@@ -41,16 +55,6 @@
       document.title = next;
     } catch (_) {}
     applyingTitle = false;
-  }
-
-  function restoreTitle() {
-    if (typeof document.title !== "string") return;
-    const base = stripLockedTitle(document.title);
-    if (document.title !== base) {
-      try {
-        document.title = base;
-      } catch (_) {}
-    }
   }
 
   function watchTitle() {
