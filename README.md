@@ -2,19 +2,19 @@
 
 A Chrome extension that locks the current tab and returns to it if you switch away.
 
-**Version:** 1.4.0 (see `manifest.json`)
+**Version:** 1.4.1 (see `manifest.json`)
 
 ## Features
 
 ### Tab Lock (toggle)
 
 - Click the extension icon and choose **Lock Tab** to lock the current tab. A task is optional, and locking works when the task field is empty.
-- While locked, the tab shows **This tab is locked**. An entered task appears under that indication and in the popup.
+- While locked, the browser tab title is prefixed with **Locked**, and the page shows **This tab is locked**. An entered task appears under that indication and in the popup.
 - If you switch to another tab, Tab Lock shows a black screen with a lock icon and returns you to the locked tab.
 - Opening a new tab while locked closes that new tab and keeps the focused tab.
 - Going to another website from the locked tab shows the black lock screen, then restores the focused page.
 - Optional **Leave-site warning**: when enabled, links from the locked tab to a different hostname ask for confirmation (same-site and subdomain navigation is not interrupted).
-- Click **Unlock Tab** to disable the lock.
+- Click **Unlock Tab**, then confirm **Are you sure you want to unlock this tab?** Cancel keeps the tab locked.
 - The toolbar icon switches between locked and unlocked artwork; the badge shows **ON** when a lock is active.
 
 ## Installation
@@ -63,7 +63,8 @@ unswitch/
 ## Manual testing checklist
 
 - [ ] **Tab lock toggle**: Lock with an empty task → the tab shows that it is locked → switch to another tab → return to the locked tab.
-- [ ] **Unlock**: Unlock from popup → switch tabs freely.
+- [ ] **Unlock**: Unlock Tab asks for confirmation → Cancel keeps the lock → confirm unlocks → switch tabs freely.
+- [ ] **Tab strip**: A locked tab title starts with **Locked**. Unlock restores the original title.
 - [ ] **Icon / badge**: Icon reflects lock state; badge shows **ON** when locked.
 - [ ] **Locked tab closed**: Closing the locked tab disables the lock.
 - [ ] **Leave-site warning**: On the locked tab, click an external link → confirm dialog; cancel stays on page.

@@ -1,5 +1,6 @@
 /**
  * Tab Lock – Focus Mode - Locked-tab indication, plus the optional task reminder.
+ * The locked tab title is prefixed so the browser tab strip shows the lock.
  */
 
 (async function () {
@@ -13,6 +14,59 @@
     await chrome.storage.local.get(["unswitch-state", "unswitch-reminder-position"]);
   if (state?.mode !== "locked") return;
   const taskText = (state?.taskText || "").trim();
+
+  const TITLE_PREFIX = "🔒 Locked · ";
+  const TITLE_ONLY = "🔒 Locked";
+  let applyingTitle = false;
+  let titleObserver = null;
+
+  function stripLockedTitle(title) {
+    const value = String(title || "");
+    if (value.startsWith(TITLE_PREFIX)) return value.slice(TITLE_PREFIX.length);
+    if (value === TITLE_ONLY) return "";
+    return value;
+  }
+
+  function lockedTitleFor(title) {
+    const base = stripLockedTitle(title);
+    return base ? TITLE_PREFIX + base : TITLE_ONLY;
+  }
+
+  function applyLockedTitle() {
+    if (typeof document.title !== "string") return;
+    const next = lockedTitleFor(document.title);
+    if (document.title === next) return;
+    applyingTitle = true;
+    try {
+      document.title = next;
+    } catch (_) {}
+    applyingTitle = false;
+  }
+
+  function restoreTitle() {
+    if (typeof document.title !== "string") return;
+    const base = stripLockedTitle(document.title);
+    if (document.title !== base) {
+      try {
+        document.title = base;
+      } catch (_) {}
+    }
+  }
+
+  function watchTitle() {
+    if (typeof MutationObserver !== "function") return;
+    titleObserver = new MutationObserver(() => {
+      if (applyingTitle) return;
+      applyLockedTitle();
+    });
+    const root = document.head || document.documentElement;
+    if (root) {
+      titleObserver.observe(root, { childList: true, subtree: true, characterData: true });
+    }
+  }
+
+  applyLockedTitle();
+  watchTitle();
 
   const escaped = taskText
     .replace(/&/g, "&amp;")
@@ -136,8 +190,15 @@
     banner.removeEventListener("pointercancel", endDrag);
     banner.removeEventListener("lostpointercapture", endDrag);
     banner.removeEventListener("dblclick", onDoubleClick);
+    if (titleObserver) titleObserver.disconnect();
+    restoreTitle();
     banner.remove();
     delete window.__unswitchReminderCleanup;
   };
   (document.body || document.documentElement)?.appendChild(banner);
+
+  const latest = await chrome.storage.local.get("unswitch-state");
+  if (latest["unswitch-state"]?.mode !== "locked") {
+    window.__unswitchReminderCleanup?.();
+  }
 })();

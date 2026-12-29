@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tab Lock – Focus Mode",
   "description": "Lock the current tab, show an optional task, close new tabs, and return from another website.",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "permissions": ["tabs", "scripting", "alarms", "storage"],
   "host_permissions": ["<all_urls>"],
   "background": {

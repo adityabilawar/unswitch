@@ -689,6 +689,57 @@ function continueRedirect(plan) {
   queueDeferredWork(() => syncBlockStateForTab(plan.tabId));
 }
 
+const LOCKED_TITLE_PREFIX = "🔒 Locked · ";
+const LOCKED_TITLE_ONLY = "🔒 Locked";
+
+function stripLockedTitle(title) {
+  const value = String(title || "");
+  if (value.startsWith(LOCKED_TITLE_PREFIX)) return value.slice(LOCKED_TITLE_PREFIX.length);
+  if (value === LOCKED_TITLE_ONLY) return "";
+  return value;
+}
+
+function applyLockedTitleOnPage() {
+  const prefix = "🔒 Locked · ";
+  const only = "🔒 Locked";
+  const current = String(document.title || "");
+  const base = current.startsWith(prefix)
+    ? current.slice(prefix.length)
+    : current === only
+      ? ""
+      : current;
+  const next = base ? prefix + base : only;
+  if (document.title !== next) document.title = next;
+}
+
+function restoreLockedTitleOnPage() {
+  const prefix = "🔒 Locked · ";
+  const only = "🔒 Locked";
+  const current = String(document.title || "");
+  if (current.startsWith(prefix)) document.title = current.slice(prefix.length);
+  else if (current === only) document.title = "";
+}
+
+async function markLockedTabTitle(tabId) {
+  if (!tabId) return;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: applyLockedTitleOnPage,
+    });
+  } catch (_) {}
+}
+
+async function restoreLockedTabTitle(tabId) {
+  if (!tabId) return;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: restoreLockedTitleOnPage,
+    });
+  } catch (_) {}
+}
+
 async function removeReminderFromTab(tabId) {
   if (!tabId) return;
   try {
@@ -703,11 +754,13 @@ async function removeReminderFromTab(tabId) {
       },
     });
   } catch (_) {}
+  await restoreLockedTabTitle(tabId);
 }
 
 async function injectReminderForTab(tabId) {
   if (!tabId) return;
   if (!isTabLockActive() || !getLockedTabIdSet().has(tabId)) return;
+  await markLockedTabTitle(tabId);
   try {
     await chrome.scripting.insertCSS({
       target: { tabId },
@@ -767,6 +820,7 @@ async function enableLock(tab, taskText) {
   await armStrictIfNeeded();
   await noteSessionFocus(true);
   updateIcon();
+  await markLockedTabTitle(tab.id);
   queueDeferredWork(async () => {
     await injectReminderForLockedTabs();
     await syncBlockStateForAllTabs();
@@ -861,6 +915,9 @@ async function handleTabUpdated(tabId, changeInfo) {
     await restoreFocusedPage(tabId, sessionEpoch);
   }
   await syncBlockStateForTab(tabId);
+  if (isTabLockActive() && tabId === state.lockedTabId) {
+    await markLockedTabTitle(tabId);
+  }
   if (changeInfo.status === "complete") {
     await injectReminderForTab(tabId);
   }
@@ -1101,7 +1158,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const tab = await resolveTargetTab(message);
         if (!tab?.id) return { error: "No active tab" };
         await enableLock(tab, message.taskText);
-        return { locked: true, tabId: tab.id, tabTitle: tab.title || "" };
+        return { locked: true, tabId: tab.id, tabTitle: stripLockedTitle(tab.title) || "" };
       }
 
       case "addTabToLock":
@@ -1119,7 +1176,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             const tab = await chrome.tabs.get(id);
             tabInfos.push({
               id: tab.id,
-              title: tab.title || "Untitled",
+              title: stripLockedTitle(tab.title) || "Untitled",
               favIconUrl: tab.favIconUrl || "",
               isPrimary: tab.id === state.lockedTabId,
             });
@@ -1150,7 +1207,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           currentWindow: true,
         });
         return tab
-          ? { id: tab.id, title: tab.title || "Untitled" }
+          ? { id: tab.id, title: stripLockedTitle(tab.title) || "Untitled" }
           : { error: "No active tab" };
       }
 

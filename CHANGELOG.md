@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1
+
+- A locked tab title is prefixed on the browser tab strip so the lock is visible without opening the popup.
+- Unlock Tab asks **Are you sure you want to unlock this tab?** Cancel leaves the tab locked.
+
 ## 1.4.0
 
 - Lock the current tab. An optional task is shown while the tab is locked, and locking works with an empty task.

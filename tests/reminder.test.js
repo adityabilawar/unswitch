@@ -4,15 +4,17 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-function render(state) {
+function render(state, options = {}) {
   let banner = null;
   const document = {
+    title: options.title ?? "Focus page",
     body: {
       appendChild(node) {
         banner = node;
       },
     },
     documentElement: {},
+    head: {},
     getElementById() {
       return banner;
     },
@@ -56,10 +58,18 @@ function render(state) {
     chrome,
     document,
     window,
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
   });
   return {
+    document,
+    window,
     async ready() {
-      await new Promise((resolve) => setImmediate(resolve));
+      for (let i = 0; i < 8; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
       return banner;
     },
   };
@@ -79,6 +89,21 @@ test("a locked tab shows the optional task under the locked indication", async (
 });
 
 test("an unlocked page does not show the locked indication", async () => {
-  const banner = await render({ mode: "off", taskText: "Write" }).ready();
+  const page = render({ mode: "off", taskText: "Write" });
+  const banner = await page.ready();
   assert.equal(banner, null);
+  assert.equal(page.document.title, "Focus page");
+});
+
+test("a locked tab prefixes the browser tab title", async () => {
+  const page = render({ mode: "locked", taskText: "" }, { title: "Example Domain" });
+  await page.ready();
+  assert.equal(page.document.title, "🔒 Locked · Example Domain");
+});
+
+test("unlocking restores the original browser tab title", async () => {
+  const page = render({ mode: "locked", taskText: "" }, { title: "Example Domain" });
+  await page.ready();
+  page.window.__unswitchReminderCleanup();
+  assert.equal(page.document.title, "Example Domain");
 });
